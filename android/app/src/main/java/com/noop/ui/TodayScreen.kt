@@ -35,6 +35,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.ShowChart
 import androidx.compose.material.icons.filled.Accessibility
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.BluetoothSearching
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Functions
 import androidx.compose.material.icons.filled.History
@@ -187,6 +189,7 @@ import com.noop.data.WorkoutRow
 import com.noop.ingest.HealthConnectImporter
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -330,8 +333,12 @@ fun TodayScreen(
     // The #627 journal-reminder card links straight to the journal (Insights). Defaulted to a no-op so
     // the call site stays compiling; AppRoot binds it to nav.navigateTopLevel(Insights), same as Sleep.
     onOpenJournal: () -> Unit = {},
+    onOpenTrends: () -> Unit = {},
+    onOpenWorkouts: () -> Unit = {},
+    onOpenMore: () -> Unit = onOpenSettings,
 ) {
     val today by viewModel.today.collectAsStateWithLifecycle()
+    val streaks by viewModel.streaks.collectAsStateWithLifecycle()
     val alert by viewModel.healthAlert.collectAsStateWithLifecycle()
     val days by viewModel.recentDays.collectAsStateWithLifecycle()
     // #2525: the Charge baselines the engine's rule resolves, the one source for every Charge readout below
@@ -720,13 +727,6 @@ fun TodayScreen(
     // Both are loaded off the main thread and re-read as the day's data grows; SharedPreferences isn't
     // reactive, so the toggle is read once into local state.
     val hydrationEnabled = remember { NoopPrefs.hydrationTracking(context) }
-    // Day-cycle scene backdrop (#698). Default ON. When off, Today drops the SceneScreenBackground and
-    // the scaffold paints the plain dark surface canvas instead. SharedPreferences isn't reactive, so
-    // this is read once into local state (mirrors iOS @AppStorage in TodayView).
-    val showDayCycleBackground = remember { NoopPrefs.showDayCycleBackground(context) }
-    // "Sky behind cards" (opt-in, default OFF): extend the day-cycle sky behind the WHOLE scroll so the
-    // Card-transparency slider reveals it under every card (no effect when the scene is off). Read once.
-    val skyBehindCards = remember { NoopPrefs.skyBehindCards(context) }
     var hydrationTotalMl by remember { mutableStateOf(0.0) }
     // #989: `days` only changes on a data refresh, which a hydration write never causes, so the card sat
     // stale after logging a drink until an unrelated sync landed. Keying on the store's mutationSeq too
@@ -1348,158 +1348,112 @@ fun TodayScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(Palette.surfaceBase)
             .nestedScroll(pullToSyncState.nestedScrollConnection),
     ) {
     LazyScreenScaffold(
         modifier = daySwipeModifier,
-        // title = null suppresses the big scaffold header (the nullable-title path); the compact
-        // WHOOP-style top bar below replaces it, mirroring the iOS Today screen (todayTopBar).
         title = null,
-        // Tighten the top inset now the big title is gone (Compose forbids negative padding, so this
-        // expresses iOS's `.padding(top: -16)` as a smaller scaffold top padding).
-        topPadding = 12.dp,
-        // FIX 6 (compactness): the liquid Today matches the iOS Today's tight `VStack(spacing: 12)` section
-        // rhythm rather than the app-wide 20dp row gap, so the whole screen reads as compact/slick as iOS.
-        // Scoped to this scaffold — no other screen's rhythm changes.
-        rowSpacing = 12.dp,
-        // #today-layout (hold-to-drag): the hoisted list state the section drag reads (layoutInfo/scrollBy).
+        topPadding = 8.dp,
+        rowSpacing = 16.dp,
         listState = todayListState,
-        // LIQUID SKY BACKDROP (the pilot pattern — LiquidScreenSky.kt): the time-of-day liquid sky sits
-        // behind the WHOLE top region, the liquid header + wordmark AND the hero rings, full-bleed (full-width, up
-        // behind the status bar via the scaffold's topBackground plumbing), top-aligned, settling into the
-        // flat canvas over its lower half so the cards float OVER it on the theme surface. This is the
-        // Android equivalent of the iOS `ScreenScaffold(topBackground: liquidScaffoldSky())`: it replaces
-        // the classic day-cycle SceneScreenBackground with the liquid day-of-sky (LiquidSkyStatic — no
-        // per-frame cost on this scroll-heavy screen). The other liquid screens drop in the SAME
-        // LiquidScreenSky() slot verbatim.
-        // #698, gated on the "Day-cycle background" setting (default ON). Off passes null, so the scaffold
-        // paints the plain dark surface canvas instead, mirroring iOS's `showDayCycleBackground ? ... : nil`.
-        topBackground = screenBackdropSlot(showDayCycleBackground, skyBehindCards),
-        // Sky-behind-cards fills the viewport so the transparent cards reveal the sky the whole way down.
-        fullBleedBackground = screenBackdropFullBleed(showDayCycleBackground, skyBehindCards),
+        // Pure matte dark / Palette.surfaceBase background — no sky backdrop behind the Home feed.
+        topBackground = null,
+        fullBleedBackground = false,
     ) {
         item {
-        // LIQUID Today header (iOS LiquidTodayView.scene parity), a full structural rebuild to mirror the
-        // iOS liquid Today element-for-element (NOT the old numeric-date + recording-light + bell header):
-        //   LEFT  — a tappable title block: the big rounded-bold day title ("Today" / "Yesterday" / the
-        //           weekday) over a human date line ("Friday, 3 July"). Tap opens the day picker.
-        //   RIGHT — exactly the iOS four controls, in order: a filled HEART (→ Support), the PROFILE
-        //           AVATAR (→ Settings), a "+" ADD button (→ quick actions), and the strap BATTERY RING.
-        // The recording-status light and the notifications BELL are GONE from the header (iOS has neither);
-        // the Updates inbox is relocated into the "+" quick-actions sheet (AppRoot), so the feature stays one
-        // tap away without sitting in the Today header. Staggered in as the first section (index 0).
-        val dayTitle = when (selectedDayOffset) {
-            0 -> uiString(R.string.today_day_today)
-            1 -> uiString(R.string.today_day_yesterday)
-            else -> {
-                val keyDate = runCatching { LocalDate.parse(selectedDayKey) }.getOrNull() ?: selectedDay
-                keyDate.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
+            val shortDayLabel = when (selectedDayOffset) {
+                0 -> uiString(R.string.today_day_today)
+                1 -> uiString(R.string.today_day_yesterday)
+                else -> {
+                    val keyDate = runCatching { LocalDate.parse(selectedDayKey) }.getOrNull() ?: selectedDay
+                    keyDate.format(DateTimeFormatter.ofPattern("EEE, d MMM", Locale.getDefault()))
+                }
             }
-        }
-        // Human date line under the title — "Friday, 3 July" (weekday + day + month), NOT a numeric date.
-        // Dated by the row ACTUALLY on screen (selectedDayKey follows the resolver at offset 0), matching
-        // the iOS `dateLine` (EEEE, d MMMM). Mirrors iOS's date-under-title block.
-        val humanDate = run {
-            val keyDate = runCatching { LocalDate.parse(selectedDayKey) }.getOrNull() ?: selectedDay
-            keyDate.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
-        }
-        // #486: header + wordmark + Arrange fold into ONE compact top cluster. Previously the decorative
-        // "N O O P" wordmark and the pinned "Arrange" affordance were each their own full-width list item,
-        // so the scaffold's 12dp rowSpacing left two near-empty sky bands stacked under the header ("empty
-        // space below NOOP"). Grouping them here removes those section gaps: the wordmark hangs 2dp under
-        // the title, and Arrange rides the SAME row as the wordmark (wordmark dead-centre, Arrange trailing)
-        // instead of claiming its own band.
-        Column(
-            modifier = Modifier.fillMaxWidth().staggeredAppear(0),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            LiquidTodayHeader(
-                dayTitle = dayTitle,
-                humanDate = humanDate,
-                selectedDay = selectedDay,
-                battery = HeaderBatteryDisplay.resolve(
-                    activeIsWhoop = activeIsWhoop, connected = liveSnap.connected,
-                    strapPct = liveSnap.batteryPct, ringPct = ouraBatteryPct,
-                ),
-                backfilling = liveSnap.backfilling,
-                syncChunksThisSession = liveSnap.syncChunksThisSession,
-                lastSyncAt = liveSnap.lastSyncAt,
-                historySyncExperimental = liveSnap.historySyncExperimental,
-                pagesBehindAtConnect = liveSnap.pagesBehindAtConnect,
-                scanning = liveSnap.scanning,
-                // One rule for both affordances: they exist while the strap is away. Connected, the
-                // chip goes back to reporting sync and nothing else, rather than offering a connect to
-                // something already connected.
-                onRescan = if (liveSnap.connected) null else requestScan,
-                onPickDay = { offset -> selectedDayOffset = offset },
-                onQuickActions = onQuickActions,
-                onOpenSettings = onOpenSettings,
-                onOpenDevices = onOpenDevices,
-            )
-            // WORDMARK (iOS LiquidWordmark parity): a subtle centred "N O O P" @ ~50% opacity, with a
-            // tap easter egg. Still shares its row with the customization control, as #486 intended,
-            // but in a slot of its own rather than underneath it.
-            //
-            // #2110: the wordmark and the control used to share this row as a BOX (#486), wordmark centred
-            // and the control aligned CenterEnd. A Box stacks its children, so nothing reserved space or
-            // shortened the wordmark — the two simply overlapped once the control grew wide enough to reach
-            // the centre. #2010 grew it (icon + label + padding + a frosted pill) and the trailing "P"
-            // disappeared underneath it, worse per locale since the label runs 3 chars in zh to 13 in fr
-            // against the 9 it was eyeballed at.
-            //
-            // A ROW with equal fixed gutters instead of a Box: the leading Spacer mirrors the trailing
-            // control exactly, so the wordmark stays optically centred while owning the space BETWEEN them.
-            // Overlap is now unexpressible at any label width, in any locale, because the two occupy
-            // different slots rather than the same one.
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.fillMaxWidth().staggeredAppear(0),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                // #2169: the balancing spacer becomes the control, but ONLY while there is something to
-                // connect. A permanently visible control has to explain itself; one that appears exactly
-                // when the strap is away says what it is for by being there, and cannot be read as a
-                // reload button on a screen that never reloads. Connected, it goes back to being a
-                // spacer, so the wordmark is centred by the same control-sized gutter either way and
-                // nothing moves as the strap comes and goes.
-                //
-                // Scanning counts as needed: a scan running means not yet connected, and hiding the
-                // control mid-attempt would take away the only in-progress signal the header has.
-                // The SLOT is permanent and only the control inside it fades, rather than swapping the
-                // two. A 4.0 that is dropping and auto-reconnecting flips `connected` repeatedly, and an
-                // instant swap turns that into a blinking icon beside the wordmark; a fade reads as a
-                // pulse instead. Keeping the gutter itself always present also means the wordmark cannot
-                // shift even mid-transition, which an if/else between a control and a spacer allows.
-                val scanAffordance by animateFloatAsState(
-                    targetValue = if (liveSnap.connected) 0f else 1f,
-                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+                WhoopCompactTopBar(
+                    dayLabel = shortDayLabel,
+                    selectedDay = selectedDay,
+                    canGoNewer = dayNavCanGoNewer(selectedDayOffset),
+                    streakDays = streaks.current,
+                    battery = HeaderBatteryDisplay.resolve(
+                        activeIsWhoop = activeIsWhoop,
+                        connected = liveSnap.connected,
+                        strapPct = liveSnap.batteryPct,
+                        ringPct = ouraBatteryPct,
+                    ),
+                    backfilling = liveSnap.backfilling,
+                    lastSyncAt = liveSnap.lastSyncAt,
+                    connected = liveSnap.connected,
+                    onOpenMore = onOpenMore,
+                    onStepOlder = { selectedDayOffset = dayNavOlder(selectedDayOffset) },
+                    onStepNewer = { selectedDayOffset = dayNavNewer(selectedDayOffset) },
+                    onPickDay = { offset -> selectedDayOffset = offset },
+                    onOpenDevices = onOpenDevices,
                 )
-                Box(
-                    modifier = Modifier.size(HeaderClusterControl),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (scanAffordance > 0.01f) {
-                        Box(modifier = Modifier.graphicsLayer { alpha = scanAffordance }) {
-                            RescanDisc(scanning = liveSnap.scanning, onClick = requestScan)
-                        }
-                    }
+                scanHint?.let { hint ->
+                    Text(
+                        hint,
+                        style = NoopType.footnote,
+                        color = Palette.textSecondary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    LiquidWordmark()
-                }
-                CustomizeDisc(onClick = { showLayoutEditor = true })
-            }
-            // The reply to a tap that went nowhere. Wording comes from the BLE layer, the same text
-            // Live and Onboarding show, so this adds no copy of its own.
-            scanHint?.let { hint ->
-                Text(
-                    hint,
-                    style = NoopType.footnote,
-                    color = Palette.textSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                )
             }
         }
+
+        // Three equal-width core circular dials: SLEEP · RECOVERY · STRAIN.
+        item {
+            WhoopCoreDialsRow(
+                sleepPct = restScoreForDay,
+                recoveryPct = displayMetric?.recovery,
+                carriedRecoveryPct = if (recoveryCalibration == null) lastScoredCharge?.value else null,
+                strain21 = effortForDay?.let { UnitFormatter.effortValue(it, EffortScale.WHOOP) },
+                onSleepTap = onOpenSleep,
+                onRecoveryTap = onOpenHealth,
+                onStrainTap = onOpenTrends,
+            )
+        }
+
+        // MY DAY: last night's sleep summary, selected day's activities, and inline quick-action pills.
+        item {
+            val dayStartEpoch = remember(selectedDay) {
+                selectedDay.atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
+            }
+            val dayEndEpoch = remember(selectedDay) {
+                selectedDay.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
+            }
+            val dayWorkouts = remember(footer.recentWorkouts, dayStartEpoch, dayEndEpoch) {
+                footer.recentWorkouts.filter { it.startTs in dayStartEpoch until dayEndEpoch }
+            }
+            WhoopMyDaySection(
+                sleepDurationText = localizedMetricValue(
+                    sleepValue(if (displayMetric?.totalSleepMin != null) displayMetric else lastScoredRecoveryDay),
+                ),
+                workouts = dayWorkouts,
+                onOpenSleep = onOpenSleep,
+                onSelectWorkout = { selectedWorkoutRow = it },
+                onAddActivity = onOpenWorkouts,
+                onLogJournal = onOpenJournal,
+            )
+        }
+
+        // MY PLAN: bedtime target + daily strain target pacing bar.
+        item {
+            val bedtimeMinutes = remember(context) { NoopPrefs.caffeineBedtimeMinutes(context) }
+            val currentStrain21 = effortForDay?.let { UnitFormatter.effortValue(it, EffortScale.WHOOP) }
+            val optimalBand = optimalStrainRange(displayMetric?.recovery ?: lastScoredCharge?.value)
+            WhoopMyPlanSection(
+                bedtimeMinutes = bedtimeMinutes,
+                currentStrain21 = currentStrain21,
+                optimalBand = optimalBand,
+                onOpenSleep = onOpenSleep,
+                onOpenTrends = onOpenTrends,
+            )
         }
 
         // A "workout in progress" indicator whenever a manual workout is active (iOS parity: the Today
@@ -1662,6 +1616,8 @@ fun TodayScreen(
                         (it != DashboardCard.COACH || BottomBarStyleStore.coachEnabled)
             }
             val sectionVisible = when (section) {
+                // Hero dials are pinned directly beneath the compact top bar above MY DAY / MY PLAN.
+                TodaySection.HERO -> false
                 TodaySection.LIVE_SESSION ->
                     selectedDayOffset == 0 && (liveSessionsEnabled || activeLiveSession != null)
                 TodaySection.YOUR_CARDS ->
@@ -1899,11 +1855,13 @@ fun TodayScreen(
                             hydrationGoalMl = hydrationGoalMl,
                             onOpenHydration = onOpenHydration,
                             onOpenStress = onOpenStress,
+                            onOpenHealth = onOpenHealth,
                             onOpenMetric = onOpenMetric,
                             onOpenSleep = onOpenSleep,
                             onOpenCoupled = onOpenCoupled,
                             onOpenCoach = onOpenCoach,
                             onCustomise = { showDashboardEditor = true },
+                            onArrange = { showLayoutEditor = true },
                             spo2CandidateByDay = spo2CandidateByDay,
                         )
                         TodaySection.MENSTRUAL_CYCLE -> MenstrualCycleHomeCard(
@@ -4165,11 +4123,13 @@ private fun YourCardsSection(
     hydrationGoalMl: Int,
     onOpenHydration: () -> Unit,
     onOpenStress: () -> Unit,
+    onOpenHealth: () -> Unit = {},
     onOpenMetric: (String) -> Unit,
     onOpenSleep: () -> Unit,
     onOpenCoupled: () -> Unit,
     onOpenCoach: (String?) -> Unit,
     onCustomise: () -> Unit,
+    onArrange: (() -> Unit)? = null,
     spo2CandidateByDay: Map<String, Double> = emptyMap(),
 ) {
     // #1331 parity: honor the °C/°F preference on the Skin Temp card, the way Health / Compare (and the
@@ -4194,14 +4154,43 @@ private fun YourCardsSection(
     }
     Box(modifier = Modifier.fillMaxWidth().staggeredAppear(2)) {
         Column(verticalArrangement = Arrangement.spacedBy(Metrics.gap)) {
-            // Header: "YOUR CARDS" overline + a right-aligned blue EDIT action (the WHOOP ✎ affordance).
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Overline(uiString(R.string.today_section_your_cards), modifier = Modifier.weight(1f))
+            // Header: "MY DASHBOARD" uppercase tracked overline + Arrange + Edit affordances.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    uiString(R.string.l10n_today_screen_my_dashboard_a7a19e72).uppercase(Locale.getDefault()),
+                    style = NoopType.caption.copy(
+                        letterSpacing = 1.6.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    color = Palette.textTertiary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onArrange != null) {
+                    IconButton(
+                        onClick = onArrange,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Filled.Tune,
+                            contentDescription = uiString(R.string.l10n_today_screen_arrange_today_6b699147),
+                            tint = Palette.textTertiary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
                 TodayEditAction(
                     onClick = onCustomise,
                     contentDescription = uiString(R.string.l10n_today_screen_customise_your_cards_2428d761),
                 )
             }
+            WhoopDashboardDoorwayRow(
+                title = uiString(R.string.l10n_health_screen_health_monitor_c4abc3fc),
+                subtitle = uiString(R.string.today_card_coupled_subtitle),
+                onClick = onOpenHealth,
+            )
             cards.forEach { card ->
                 DashboardCardRow(
                     card = card,
@@ -8154,5 +8143,757 @@ private fun KeyMetricsEditorDialog(
                 }
             }
         }
+    }
+}
+
+private val WhoopCardSurface = Color(0xFF14161A)
+private val WhoopControlSurface = Color(0xFF1C1F26)
+private val WhoopBorder = Color(0xFF26282E)
+private val WhoopDialTrack = Color(0xFF2C2C2E)
+private val WhoopGreen = Color(0xFF00F19F)
+private val WhoopYellow = Color(0xFFFFD700)
+private val WhoopRed = Color(0xFFFF3B30)
+private val WhoopBlue = Color(0xFF4A90E2)
+private val WhoopSleepArc = Color(0xFF7BA4D9)
+
+private fun whoopRecoveryColor(recoveryPct: Double?): Color = when {
+    recoveryPct == null -> WhoopDialTrack
+    recoveryPct >= 67.0 -> WhoopGreen
+    recoveryPct >= 34.0 -> WhoopYellow
+    else -> WhoopRed
+}
+
+@Composable
+private fun WhoopCompactTopBar(
+    dayLabel: String,
+    selectedDay: LocalDate,
+    canGoNewer: Boolean,
+    streakDays: Int,
+    battery: HeaderBatteryDisplay.State,
+    backfilling: Boolean,
+    lastSyncAt: Long?,
+    connected: Boolean,
+    onOpenMore: () -> Unit,
+    onStepOlder: () -> Unit,
+    onStepNewer: () -> Unit,
+    onPickDay: (Int) -> Unit,
+    onOpenDevices: () -> Unit,
+) {
+    var showPicker by remember { mutableStateOf(false) }
+    if (showPicker) {
+        val context = LocalContext.current
+        DisposableEffect(selectedDay) {
+            val cal = Calendar.getInstance().apply {
+                set(selectedDay.year, selectedDay.monthValue - 1, selectedDay.dayOfMonth)
+            }
+            val anchor = logicalDayNow()
+            val dialog = DatePickerDialog(
+                context,
+                { _, year, month, day ->
+                    val picked = LocalDate.of(year, month + 1, day)
+                    val offset = ChronoUnit.DAYS.between(picked, anchor).toInt().coerceAtLeast(0)
+                    onPickDay(offset)
+                    showPicker = false
+                },
+                cal.get(Calendar.YEAR),
+                cal.get(Calendar.MONTH),
+                cal.get(Calendar.DAY_OF_MONTH),
+            ).apply {
+                datePicker.maxDate = System.currentTimeMillis()
+                setOnDismissListener { showPicker = false }
+            }
+            dialog.show()
+            onDispose { runCatching { dialog.dismiss() } }
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Left: profile avatar + streak pill (opens More / Settings).
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(WhoopCardSurface)
+                .border(1.dp, WhoopBorder, RoundedCornerShape(50))
+                .clickable(onClick = onOpenMore)
+                .padding(start = 2.dp, end = 8.dp, top = 2.dp, bottom = 2.dp)
+                .semantics {
+                    contentDescription = uiString(R.string.l10n_today_screen_profile_and_settings_9b3d12f2)
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            ProfileAvatar(size = 28.dp)
+            if (streakDays > 0) {
+                Icon(
+                    Icons.Filled.LocalFireDepartment,
+                    contentDescription = uiString(R.string.settings_streak_title),
+                    tint = WhoopGreen,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = streakDays.toString(),
+                    style = NoopType.number(12f, weight = FontWeight.Bold),
+                    color = Palette.textPrimary,
+                )
+            }
+        }
+
+        // Center: < TODAY > date selector.
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(50))
+                .background(WhoopCardSurface)
+                .border(1.dp, WhoopBorder, RoundedCornerShape(50))
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onStepOlder)
+                    .semantics {
+                        contentDescription = uiString(R.string.l10n_strand_components_previous_day_e2b6b0a1)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                    contentDescription = null,
+                    tint = Palette.textSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Text(
+                text = dayLabel.uppercase(Locale.getDefault()),
+                style = NoopType.caption.copy(
+                    fontSize = 11.sp,
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
+                color = Palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(50))
+                    .clickable(
+                        onClickLabel = uiString(R.string.today_action_change_day),
+                        onClick = { showPicker = true },
+                    )
+                    .padding(horizontal = 4.dp, vertical = 5.dp),
+                textAlign = TextAlign.Center,
+            )
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(enabled = canGoNewer, onClick = onStepNewer)
+                    .semantics {
+                        contentDescription = uiString(R.string.l10n_strand_components_next_day_38f859dd)
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = if (canGoNewer) Palette.textSecondary else Palette.textTertiary.copy(alpha = 0.3f),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+
+        // Right: strap battery % + sync status capsule (opens Devices).
+        val batteryPct = (battery as? HeaderBatteryDisplay.State.Charge)?.pct?.roundToInt()
+        val syncState = SyncChipState.resolve(
+            backfilling = backfilling,
+            chunks = 0,
+            lastSyncAtSec = lastSyncAt,
+            historySyncExperimental = false,
+            nowSec = System.currentTimeMillis() / 1000L,
+            pagesBehind = null,
+        )
+        Row(
+            modifier = Modifier
+                .height(32.dp)
+                .clip(RoundedCornerShape(50))
+                .background(WhoopCardSurface)
+                .border(1.dp, WhoopBorder, RoundedCornerShape(50))
+                .clickable(onClick = onOpenDevices)
+                .padding(horizontal = 9.dp)
+                .semantics {
+                    contentDescription = if (batteryPct != null) {
+                        uiString(R.string.today_strap_battery_percent, batteryPct)
+                    } else {
+                        uiString(R.string.today_strap_battery)
+                    }
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            val dotColor = when {
+                backfilling -> WhoopBlue
+                connected -> WhoopGreen
+                else -> Palette.textTertiary.copy(alpha = 0.5f)
+            }
+            if (backfilling) {
+                Icon(
+                    Icons.Filled.Autorenew,
+                    contentDescription = null,
+                    tint = WhoopBlue,
+                    modifier = Modifier.size(13.dp),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+            }
+            val capsuleText = when {
+                batteryPct != null -> java.text.NumberFormat.getPercentInstance(Locale.getDefault())
+                    .format(batteryPct / 100.0)
+                syncState is SyncChipState.Synced -> syncState.agoText
+                else -> "—"
+            }
+            Text(
+                text = capsuleText,
+                style = NoopType.number(12f, weight = FontWeight.SemiBold),
+                color = if (batteryPct != null || connected) Palette.textPrimary else Palette.textTertiary,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WhoopCoreDialsRow(
+    sleepPct: Double?,
+    recoveryPct: Double?,
+    carriedRecoveryPct: Double?,
+    strain21: Double?,
+    onSleepTap: () -> Unit,
+    onRecoveryTap: () -> Unit,
+    onStrainTap: () -> Unit,
+) {
+    val shownRecovery = recoveryPct ?: carriedRecoveryPct
+    val recoveryAlpha = if (recoveryPct == null && carriedRecoveryPct != null) 0.72f else 1f
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        WhoopDial(
+            fraction = ((sleepPct ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat(),
+            hasValue = sleepPct != null,
+            valueText = sleepPct?.let { String.format(Locale.getDefault(), "%d%%", it.roundToInt()) } ?: "—",
+            label = uiString(R.string.l10n_today_screen_sleep_3cac34e6).uppercase(Locale.getDefault()),
+            arcColor = WhoopSleepArc,
+            onClick = onSleepTap,
+            modifier = Modifier.weight(1f),
+        )
+        WhoopDial(
+            fraction = ((shownRecovery ?: 0.0) / 100.0).coerceIn(0.0, 1.0).toFloat(),
+            hasValue = shownRecovery != null,
+            valueText = shownRecovery?.let { String.format(Locale.getDefault(), "%d%%", it.roundToInt()) } ?: "—",
+            label = uiString(R.string.l10n_today_screen_recovery_ea924f72).uppercase(Locale.getDefault()),
+            arcColor = whoopRecoveryColor(shownRecovery),
+            alpha = recoveryAlpha,
+            onClick = onRecoveryTap,
+            modifier = Modifier.weight(1f),
+        )
+        WhoopDial(
+            fraction = ((strain21 ?: 0.0) / 21.0).coerceIn(0.0, 1.0).toFloat(),
+            hasValue = strain21 != null,
+            valueText = strain21?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: "—",
+            label = uiString(R.string.l10n_today_screen_strain_79fe380e).uppercase(Locale.getDefault()),
+            arcColor = WhoopBlue,
+            onClick = onStrainTap,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun WhoopDial(
+    fraction: Float,
+    hasValue: Boolean,
+    valueText: String,
+    label: String,
+    arcColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    alpha: Float = 1f,
+) {
+    Column(
+        modifier = modifier
+            .alpha(alpha)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(96.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokePx = 8.dp.toPx()
+                val d = size.minDimension - strokePx
+                val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
+                drawArc(
+                    color = WhoopDialTrack,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = Size(d, d),
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                )
+                if (hasValue) {
+                    drawArc(
+                        color = arcColor,
+                        startAngle = -90f,
+                        sweepAngle = (360f * fraction).coerceAtLeast(4f),
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = Size(d, d),
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                    )
+                }
+            }
+            Text(
+                text = valueText,
+                style = NoopType.number(22f, weight = FontWeight.Bold),
+                color = if (hasValue) Palette.textPrimary else Palette.textTertiary,
+                maxLines = 1,
+            )
+        }
+        Text(
+            text = label,
+            style = NoopType.caption.copy(
+                fontSize = 11.sp,
+                letterSpacing = 1.4.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = Palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun WhoopMyDaySection(
+    sleepDurationText: String,
+    workouts: List<WorkoutRow>,
+    onOpenSleep: () -> Unit,
+    onSelectWorkout: (WorkoutRow) -> Unit,
+    onAddActivity: () -> Unit,
+    onLogJournal: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = uiString(R.string.l10n_coupled_screen_day_987b9ced).uppercase(Locale.getDefault()),
+            style = NoopType.caption.copy(
+                letterSpacing = 1.6.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = Palette.textTertiary,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(WhoopCardSurface)
+                .border(1.dp, WhoopBorder, RoundedCornerShape(18.dp)),
+        ) {
+            // Last night's sleep summary row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenSleep)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(WhoopBlue.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Bedtime,
+                        contentDescription = null,
+                        tint = WhoopSleepArc,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = uiString(R.string.today_card_sleep),
+                        style = NoopType.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = Palette.textPrimary,
+                    )
+                    Text(
+                        text = uiString(R.string.today_card_sleep_subtitle),
+                        style = NoopType.caption,
+                        color = Palette.textTertiary,
+                    )
+                }
+                Text(
+                    text = sleepDurationText,
+                    style = NoopType.number(16f, weight = FontWeight.Bold),
+                    color = Palette.textPrimary,
+                )
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Palette.textTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+
+            HorizontalDivider(color = WhoopBorder, thickness = 1.dp)
+
+            // Today's workouts / activities list
+            if (workouts.isNotEmpty()) {
+                workouts.forEachIndexed { idx, workout ->
+                    if (idx > 0) {
+                        HorizontalDivider(color = WhoopBorder, thickness = 1.dp)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(
+                                onClickLabel = uiString(R.string.today_action_show_workout),
+                                onClick = { onSelectWorkout(workout) },
+                            )
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(WhoopControlSurface),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.DirectionsRun,
+                                contentDescription = null,
+                                tint = WhoopBlue,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = WorkoutEditing.displaySport(workout.sport),
+                                style = NoopType.body.copy(fontWeight = FontWeight.Medium),
+                                color = Palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = workoutCaption(workout),
+                                style = NoopType.caption,
+                                color = Palette.textTertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Text(
+                            text = localizedMetricValue(workoutDuration(workout)),
+                            style = NoopType.number(14f, weight = FontWeight.SemiBold),
+                            color = Palette.textSecondary,
+                        )
+                    }
+                }
+                HorizontalDivider(color = WhoopBorder, thickness = 1.dp)
+            }
+
+            // Inline quick-action pills: + ADD ACTIVITY · LOG JOURNAL
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(WhoopControlSurface)
+                        .border(1.dp, WhoopBorder, RoundedCornerShape(50))
+                        .clickable(onClick = onAddActivity)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = Palette.textPrimary,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = uiString(R.string.l10n_workouts_screen_add_workout_a196a2cc).uppercase(Locale.getDefault()),
+                        style = NoopType.caption.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = Palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(50))
+                        .background(WhoopControlSurface)
+                        .border(1.dp, WhoopBorder, RoundedCornerShape(50))
+                        .clickable(onClick = onLogJournal)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Edit,
+                        contentDescription = null,
+                        tint = Palette.textPrimary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = uiString(R.string.action_log_journal).uppercase(Locale.getDefault()),
+                        style = NoopType.caption.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = Palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhoopMyPlanSection(
+    bedtimeMinutes: Int,
+    currentStrain21: Double?,
+    optimalBand: OptimalStrainRange?,
+    onOpenSleep: () -> Unit,
+    onOpenTrends: () -> Unit,
+) {
+    val bedtimeText = remember(bedtimeMinutes) {
+        val h = (bedtimeMinutes / 60).coerceIn(0, 23)
+        val m = (bedtimeMinutes % 60).coerceIn(0, 59)
+        LocalTime.of(h, m).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = uiString(R.string.l10n_sleep_screen_bedtime_wake_time_b2a22c32).uppercase(Locale.getDefault()),
+            style = NoopType.caption.copy(
+                letterSpacing = 1.6.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
+            color = Palette.textTertiary,
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(WhoopCardSurface)
+                .border(1.dp, WhoopBorder, RoundedCornerShape(18.dp)),
+        ) {
+            // Bedtime target row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenSleep)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Bedtime,
+                    contentDescription = null,
+                    tint = WhoopSleepArc,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = uiString(R.string.l10n_caffeine_log_bedtime_e3cb8bd6),
+                    style = NoopType.body.copy(fontWeight = FontWeight.Medium),
+                    color = Palette.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = bedtimeText,
+                    style = NoopType.number(16f, weight = FontWeight.Bold),
+                    color = Palette.textPrimary,
+                )
+                Icon(
+                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = Palette.textTertiary,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+
+            HorizontalDivider(color = WhoopBorder, thickness = 1.dp)
+
+            // Daily strain target pacing bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenTrends)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = uiString(R.string.l10n_today_screen_strain_79fe380e).uppercase(Locale.getDefault()),
+                        style = NoopType.caption.copy(
+                            letterSpacing = 1.2.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = Palette.textSecondary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = buildString {
+                            append(currentStrain21?.let { String.format(Locale.getDefault(), "%.1f", it) } ?: "—")
+                            if (optimalBand != null) {
+                                append(" / ${optimalBand.low}–${optimalBand.high}")
+                            }
+                        },
+                        style = NoopType.number(13f, weight = FontWeight.Bold),
+                        color = WhoopBlue,
+                    )
+                }
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp),
+                ) {
+                    val h = size.height
+                    val radius = h / 2f
+                    // Full 0–21 track.
+                    drawRoundRect(
+                        color = WhoopDialTrack,
+                        size = size,
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                    )
+                    // Optimal strain band highlight.
+                    if (optimalBand != null) {
+                        val bandStart = (optimalBand.low / 21f).coerceIn(0f, 1f) * size.width
+                        val bandEnd = (optimalBand.high / 21f).coerceIn(0f, 1f) * size.width
+                        drawRoundRect(
+                            color = WhoopBlue.copy(alpha = 0.28f),
+                            topLeft = Offset(bandStart, 0f),
+                            size = Size((bandEnd - bandStart).coerceAtLeast(h), h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                        )
+                    }
+                    // Current strain progress fill.
+                    if (currentStrain21 != null && currentStrain21 > 0.0) {
+                        val fillW = (currentStrain21.toFloat() / 21f).coerceIn(0f, 1f) * size.width
+                        drawRoundRect(
+                            color = WhoopBlue,
+                            size = Size(fillW.coerceAtLeast(h), h),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius, radius),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhoopDashboardDoorwayRow(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(WhoopCardSurface)
+            .border(1.dp, WhoopBorder, RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(WhoopGreen.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Filled.MonitorHeart,
+                contentDescription = null,
+                tint = WhoopGreen,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = NoopType.body.copy(fontWeight = FontWeight.SemiBold),
+                color = Palette.textPrimary,
+            )
+            Text(
+                text = subtitle,
+                style = NoopType.caption,
+                color = Palette.textTertiary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = Palette.textTertiary,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }

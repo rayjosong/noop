@@ -405,7 +405,7 @@ object Metrics {
     val space18 = 18.dp
     val space24 = 24.dp
     val sourceBadgeHeight = 18.dp
-    val cardRadius = 18.dp   // Bevel continuous radius (18–22dp)
+    val cardRadius = 16.dp   // Matte card continuous radius (14–16dp)
     val cornerXs = 2.dp
     val cornerSm = 12.dp
     val cornerBadge = 6.dp
@@ -512,9 +512,9 @@ object NoopType {
     val captionNumber = TextStyle(fontFamily = sans, fontWeight = FontWeight.Medium, fontSize = 12.sp, fontFeatureSettings = "tnum")
     val metricInline = number(15f)
     val chartValue = number(18f)
-    val chartValueLarge = number(22f)
-    val tileValue = number(24f)
-    val tileValueLarge = number(26f)
+    val chartValueLarge = number(22f).copy(letterSpacing = (-0.44).sp)
+    val tileValue = number(24f).copy(letterSpacing = (-0.48).sp)
+    val tileValueLarge = number(26f).copy(letterSpacing = (-0.52).sp)
 
     const val overlineTracking = 1.4f
 }

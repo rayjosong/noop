@@ -113,9 +113,17 @@ private fun Modifier.SceneHeroBackgroundModifier(
     fadeEndFraction: Float,
     scrim: Boolean,
 ): Modifier {
-    val painter = painterResource(drawable)
     val dark = !Palette.isLight
     val canvas = Palette.surfaceBase
+    if (dark) {
+        return this.drawWithCache {
+            onDrawWithContent {
+                drawRect(color = canvas)
+                drawContent()
+            }
+        }
+    }
+    val painter = painterResource(drawable)
     return this
         .clipToBounds()
         // PERF (#scroll-jank): the two verticalGradient Brushes + the aspect-fill drawH math were
@@ -215,9 +223,16 @@ fun Modifier.sceneScreenBackground(
     fadeEndFraction: Float = 0.92f,
     bandHeightPx: Float = Float.NaN,
 ): Modifier {
-    val painter = painterResource(drawable)
     val canvas = Palette.surfaceBase
     val dark = !Palette.isLight
+    if (dark) {
+        return this.drawWithCache {
+            onDrawBehind {
+                drawRect(color = canvas)
+            }
+        }
+    }
+    val painter = painterResource(drawable)
     return this
         .clipToBounds()
         // PERF (#scroll-jank): the Today screen-level scene backdrop — its fade + top-scrim Brushes and

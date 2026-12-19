@@ -64,6 +64,7 @@ public struct SceneHeroBackground: View {
 
     /// The local hour driving which scene shows (0...23). Defaults to the current clock hour.
     private let hour: Int
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(hour: Int = Calendar.current.component(.hour, from: Date())) {
         self.hour = hour
@@ -75,42 +76,50 @@ public struct SceneHeroBackground: View {
     private let corner: CGFloat = NoopMetrics.cardRadius
 
     public var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                // The day-cycle scene: aspect-FILL the width, TOP-aligned so the sky shows; overflow is
-                // cropped by the clip below. A flat image — no blur, no glow.
-                Image(DayCycleScene.assetName(hour: hour))
-                    .resizable()
-                    .aspectRatio(contentMode: .fill)
-                    .frame(width: w, alignment: .top)
-                    .frame(width: w, height: h, alignment: .top)
-                    .clipped()
-                    // TOP-DOWN FADE: fully visible at the very top, fading to fully transparent by ~70%
-                    // down the hero, so it never crowds the rings/numbers lower in the card.
-                    .mask(
-                        LinearGradient(
-                            stops: [
-                                .init(color: .white, location: 0.0),
-                                .init(color: .white.opacity(0.85), location: 0.30),
-                                .init(color: .white.opacity(0.35), location: 0.55),
-                                .init(color: .clear, location: 0.72),
-                            ],
-                            startPoint: .top, endPoint: .bottom
-                        )
-                    )
-                    .opacity(imageOpacityCap)
+        Group {
+            if colorScheme == .dark {
+                // Dark mode renders a solid pure black canvas (WHOOP style).
+                NoopVisualStyle.canvas
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+            } else {
+                GeometryReader { geo in
+                    let w = geo.size.width
+                    let h = geo.size.height
+                    ZStack {
+                        // The day-cycle scene: aspect-FILL the width, TOP-aligned so the sky shows; overflow is
+                        // cropped by the clip below. A flat image — no blur, no glow.
+                        Image(DayCycleScene.assetName(hour: hour))
+                            .resizable()
+                            .aspectRatio(contentMode: .fill)
+                            .frame(width: w, alignment: .top)
+                            .frame(width: w, height: h, alignment: .top)
+                            .clipped()
+                            // TOP-DOWN FADE: fully visible at the very top, fading to fully transparent by ~70%
+                            // down the hero, so it never crowds the rings/numbers lower in the card.
+                            .mask(
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .white, location: 0.0),
+                                        .init(color: .white.opacity(0.85), location: 0.30),
+                                        .init(color: .white.opacity(0.35), location: 0.55),
+                                        .init(color: .clear, location: 0.72),
+                                    ],
+                                    startPoint: .top, endPoint: .bottom
+                                )
+                            )
+                            .opacity(imageOpacityCap)
 
-                // A faint bottom-up dark scrim built from the canvas token, so white ring numbers + labels
-                // stay crisp even over a bright midday sky. Firmer for bright scenes, lighter otherwise.
-                LinearGradient(
-                    colors: [.clear, StrandPalette.surfaceBase.opacity(DayCycleScene.isBright(hour: hour) ? 0.55 : 0.32)],
-                    startPoint: .center, endPoint: .bottom
-                )
+                        // A faint bottom-up dark scrim built from the canvas token, so white ring numbers + labels
+                        // stay crisp even over a bright midday sky. Firmer for bright scenes, lighter otherwise.
+                        LinearGradient(
+                            colors: [.clear, StrandPalette.surfaceBase.opacity(DayCycleScene.isBright(hour: hour) ? 0.55 : 0.32)],
+                            startPoint: .center, endPoint: .bottom
+                        )
+                    }
+                    .frame(width: w, height: h)
+                    .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
+                }
             }
-            .frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
         .ignoresSafeArea(edges: [])      // confined to the hero region, not full-bleed
         .allowsHitTesting(false)          // pure backdrop — never steals touches
@@ -129,6 +138,7 @@ public struct SceneScreenBackground: View {
     private let hour: Int
     /// How far down the screen the scene reaches before it has fully faded into the canvas.
     public var height: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
 
     public init(hour: Int = Calendar.current.component(.hour, from: Date()), height: CGFloat = 600) {
         self.hour = hour
@@ -140,36 +150,44 @@ public struct SceneScreenBackground: View {
     private let imageOpacityCap: Double = 0.95
 
     public var body: some View {
-        Image(DayCycleScene.assetName(hour: hour))
-            .resizable()
-            .aspectRatio(contentMode: .fill)
-            .frame(maxWidth: .infinity)
-            .frame(height: height, alignment: .top)
-            .clipped()
-            // Fade into the canvas over the lower portion so it dissolves before the dashboard cards.
-            .mask(
-                LinearGradient(
-                    stops: [
-                        .init(color: .white, location: 0.0),
-                        .init(color: .white.opacity(0.9), location: 0.34),
-                        .init(color: .white.opacity(0.4), location: 0.62),
-                        .init(color: .clear, location: 0.92),
-                    ],
-                    startPoint: .top, endPoint: .bottom
-                )
-            )
-            .opacity(imageOpacityCap)
-            // A whisper of dark under the very top for header legibility — kept light so the scene reads at
-            // near-full vividness (the design calls for ~95%, not muted).
-            .overlay(
-                LinearGradient(
-                    colors: [StrandPalette.surfaceBase.opacity(0.12), .clear],
-                    startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.22)
-                )
-            )
-            .frame(maxHeight: .infinity, alignment: .top)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        Group {
+            if colorScheme == .dark {
+                // Dark mode renders a solid pure black canvas (WHOOP style).
+                NoopVisualStyle.canvas
+                    .ignoresSafeArea()
+            } else {
+                Image(DayCycleScene.assetName(hour: hour))
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: height, alignment: .top)
+                    .clipped()
+                    // Fade into the canvas over the lower portion so it dissolves before the dashboard cards.
+                    .mask(
+                        LinearGradient(
+                            stops: [
+                                .init(color: .white, location: 0.0),
+                                .init(color: .white.opacity(0.9), location: 0.34),
+                                .init(color: .white.opacity(0.4), location: 0.62),
+                                .init(color: .clear, location: 0.92),
+                            ],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    )
+                    .opacity(imageOpacityCap)
+                    // A whisper of dark under the very top for header legibility — kept light so the scene reads at
+                    // near-full vividness (the design calls for ~95%, not muted).
+                    .overlay(
+                        LinearGradient(
+                            colors: [StrandPalette.surfaceBase.opacity(0.12), .clear],
+                            startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.22)
+                        )
+                    )
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

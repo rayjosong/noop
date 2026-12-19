@@ -975,7 +975,7 @@ fun BevelGauge(
  * "No Data" read with one consistent size + weight. Mirrors iOS `GlowRing.centerFont(diameter:)`.
  */
 fun glowRingCenterTextStyle(diameter: Dp, color: Color = Palette.textPrimary): TextStyle =
-    TextStyle(fontWeight = FontWeight.Bold, fontSize = (diameter.value * 0.36f).sp, color = color)
+    NoopType.display(diameter.value * 0.36f).copy(color = color)
 
 @Composable
 fun GlowRing(
@@ -1200,6 +1200,12 @@ fun ScenicHeroBackground(
             val w = size.width
             val h = size.height
             if (w <= 0f || h <= 0f) return@Canvas
+
+            // Dark mode uses a flat #000000 backdrop with no radial gradient, bloom, or stars.
+            if (!Palette.isLight) {
+                drawRect(color = Palette.surfaceBase)
+                return@Canvas
+            }
 
             // Radial deep blue-black: lit center → near-black edge.
             drawRect(

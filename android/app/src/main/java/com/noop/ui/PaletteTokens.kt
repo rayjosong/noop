@@ -102,16 +102,16 @@ data class PaletteTokens(
 // Titanium column byte-for-byte: blue-grey canvas, WHOOP red→yellow→green recovery, green Charge,
 // blue Effort, slate Rest, amber Stress. NO gold anywhere — accent/gold tokens point to WHOOP blue.
 val DarkTokens = PaletteTokens(
-    surfaceBase = Color(0xFF121518), surfaceRaised = Color(0xFF25292C), surfaceOverlay = Color(0xFF1C1F26),
-    surfaceInset = Color(0xFF1F2229), hairline = Color(0xFF21304A), hairlineStrong = Color(0xFF2E3C57),
-    textPrimary = Color(0xFFF4F6F8), textSecondary = Color(0xFFC8CFD8), textTertiary = Color(0xFF8A94A4),
+    surfaceBase = Color(0xFF000000), surfaceRaised = Color(0xFF16181C), surfaceOverlay = Color(0xFF1C1C1E),
+    surfaceInset = Color(0xFF121417), hairline = Color(0xFF26282E), hairlineStrong = Color(0xFF343740),
+    textPrimary = Color(0xFFFFFFFF), textSecondary = Color(0xFFA0A6B1), textTertiary = Color(0xFF6E7480),
     glowAmbient = Color(0xFF3A2D0A),
     // Brand accent → mint, parity with iOS #1068 (NoopVisualStyle.mint/mintGlow). accentMuted is a dark
     // teal muted surface (green-shifted analog of the old navy 0xFF16233A). Gold stays in the recovery world.
     accent = Color(0xFF69DDB8), accentHover = Color(0xFF54E6BD), accentMuted = Color(0xFF163329), focusRing = Color(0xFF69DDB8),
-    recovery000 = Color(0xFFE0463C), recovery030 = Color(0xFFE8743C), recovery055 = Color(0xFFF9DF4A),
-    recovery078 = Color(0xFF8FD86A), recovery100 = Color(0xFF03E095),
-    strain000 = Color(0xFF9C5A14), strain033 = Color(0xFFC2762A), strain066 = Color(0xFFD98A3D), strain100 = Color(0xFFF0A85A),
+    recovery000 = Color(0xFFFF3B30), recovery030 = Color(0xFFE8743C), recovery055 = Color(0xFFFFD700),
+    recovery078 = Color(0xFF8FD86A), recovery100 = Color(0xFF00F19F),
+    strain000 = Color(0xFF7FB2E8), strain033 = Color(0xFF4A90E2), strain066 = Color(0xFF2F6FCB), strain100 = Color(0xFF0093E7),
     sleepAwake = Color(0xFFC2CCDA), sleepLight = Color(0xFF4A90E2), sleepDeep = Color(0xFF2F6FCB), sleepREM = Color(0xFF6FA8E8),
     zone1 = Color(0xFF4A90E2), zone2 = Color(0xFF3FA9C9), zone3 = Color(0xFFE8B84B), zone4 = Color(0xFFD98A3D), zone5 = Color(0xFFE0662F),
     statusPositive = Color(0xFF03E095), statusWarning = Color(0xFFF0A020), statusCritical = Color(0xFFE0662F),
@@ -120,13 +120,13 @@ val DarkTokens = PaletteTokens(
     effortColor = Color(0xFF4090E0), effortDeep = Color(0xFF2A6FB0), effortBright = Color(0xFF74B6F0), effortGlow = Color(0xFF4090E0),
     restColor = Color(0xFF83A0B8), restDeep = Color(0xFF2F6FCB), restBright = Color(0xFF6FA8E8), restGlow = Color(0xFF4A90E2),
     stressColor = Color(0xFFF0A020), stressDeep = Color(0xFF4A90E2), stressBright = Color(0xFFE0662F), stressGlow = Color(0xFFF0A020),
-    scenicCenter = Color(0xFF1C2128), scenicEdge = Color(0xFF121518), scenicStar = Color(0xFFC8CFD8),
-    cardFillTop = Color(0xFF15243C), cardFillBottom = Color(0xFF0B1424),
+    scenicCenter = Color(0xFF000000), scenicEdge = Color(0xFF000000), scenicStar = Color(0xFFC8CFD8),
+    cardFillTop = Color(0xFF16181C), cardFillBottom = Color(0xFF16181C),
     gold = Color(0xFF60A0E0), goldLight = Color(0xFF9FC8F0), goldDeep = Color(0xFF3A78C8),
     goldDeepText = Color(0xFFFFFFFF), signalYellow = Color(0xFFFFD63D),
     titaniumTop = Color(0xFFF1F3F5), titaniumMid = Color(0xFFC9CFD4), titaniumLow = Color(0xFF969DA4), titaniumDeep = Color(0xFF6B737B),
     tipCore = Color(0xFFFFFFFF),
-    heroFill = Color(0xCC0D0E14), heroBorder = Color(0x1CFFFFFF),
+    heroFill = Color(0xFF16181C), heroBorder = Color(0xFF26282E),
 )
 
 val LightTokens = PaletteTokens(
@@ -167,7 +167,7 @@ enum class ChartStyle(val storageValue: String, val label: String) {
     CLASSIC("classic", "Classic");
 
     companion object {
-        fun fromStorage(raw: String?): ChartStyle = entries.firstOrNull { it.storageValue == raw } ?: TITANIUM
+        fun fromStorage(raw: String?): ChartStyle = entries.firstOrNull { it.storageValue == raw } ?: CLASSIC
     }
 }
 
@@ -196,11 +196,11 @@ object ChartStylePrefs {
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    var style by mutableStateOf(ChartStyle.TITANIUM)
+    var style by mutableStateOf(ChartStyle.CLASSIC)
         private set
 
     fun load(ctx: Context) {
-        style = ChartStyle.fromStorage(prefs(ctx).getString(KEY, ChartStyle.TITANIUM.storageValue))
+        style = ChartStyle.fromStorage(prefs(ctx).getString(KEY, ChartStyle.CLASSIC.storageValue))
     }
 
     fun set(ctx: Context, value: ChartStyle) {
@@ -226,17 +226,17 @@ data class ClassicRamp(
 )
 
 val ClassicDark = ClassicRamp(
-    recovery = listOf(0.0f to Color(0xFFE5483B), 0.30f to Color(0xFFEE8B3C), 0.55f to Color(0xFFF2C53D), 0.78f to Color(0xFFA6D04E), 1.0f to Color(0xFF46B45A)),
-    strain = listOf(0.0f to Color(0xFF7FB2E8), 0.33f to Color(0xFF4A90E2), 0.66f to Color(0xFF2F6FCB), 1.0f to Color(0xFF1E4FA0)),
-    stress = listOf(0.0f to Color(0xFF46B45A), 0.5f to Color(0xFFF2C53D), 1.0f to Color(0xFFE5483B)),
+    recovery = listOf(0.0f to Color(0xFFFF3B30), 0.30f to Color(0xFFEE8B3C), 0.55f to Color(0xFFFFD700), 0.78f to Color(0xFF7BE88A), 1.0f to Color(0xFF00F19F)),
+    strain = listOf(0.0f to Color(0xFF7FB2E8), 0.33f to Color(0xFF4A90E2), 0.66f to Color(0xFF2F6FCB), 1.0f to Color(0xFF0093E7)),
+    stress = listOf(0.0f to Color(0xFF00F19F), 0.5f to Color(0xFFFFD700), 1.0f to Color(0xFFFF3B30)),
     sleepAwake = Color(0xFFC9CCD6), sleepLight = Color(0xFF6FA8E8), sleepDeep = Color(0xFF2A4C8F), sleepREM = Color(0xFF8E6FD6),
-    zone1 = Color(0xFF9AA7B5), zone2 = Color(0xFF46B45A), zone3 = Color(0xFFF2C53D), zone4 = Color(0xFFEE8B3C), zone5 = Color(0xFFE5483B),
-    statusPositive = Color(0xFF46B45A), statusWarning = Color(0xFFF2C53D), statusCritical = Color(0xFFE5483B),
-    metricCyan = Color(0xFF3FA9C9), metricPurple = Color(0xFF8E6FD6), metricAmber = Color(0xFFF2C53D), metricRose = Color(0xFFE5483B),
-    chargeColor = Color(0xFF46B45A), chargeDeep = Color(0xFF2E9E4F), chargeBright = Color(0xFF86D98E),
-    effortColor = Color(0xFF4A90E2), effortDeep = Color(0xFF2F6FCB), effortBright = Color(0xFF7FB2E8),
+    zone1 = Color(0xFF9AA7B5), zone2 = Color(0xFF00F19F), zone3 = Color(0xFFFFD700), zone4 = Color(0xFFEE8B3C), zone5 = Color(0xFFFF3B30),
+    statusPositive = Color(0xFF00F19F), statusWarning = Color(0xFFFFD700), statusCritical = Color(0xFFFF3B30),
+    metricCyan = Color(0xFF3FA9C9), metricPurple = Color(0xFF8E6FD6), metricAmber = Color(0xFFFFD700), metricRose = Color(0xFFFF3B30),
+    chargeColor = Color(0xFF00F19F), chargeDeep = Color(0xFF0B9D62), chargeBright = Color(0xFF6BF0B4),
+    effortColor = Color(0xFF4A90E2), effortDeep = Color(0xFF0093E7), effortBright = Color(0xFF7FB2E8),
     restColor = Color(0xFF6FA8E8), restDeep = Color(0xFF2A4C8F), restBright = Color(0xFF8E6FD6),
-    stressColor = Color(0xFFF2C53D), stressDeep = Color(0xFF46B45A), stressBright = Color(0xFFE5483B),
+    stressColor = Color(0xFFFFD700), stressDeep = Color(0xFF00F19F), stressBright = Color(0xFFFF3B30),
 )
 
 val ClassicLight = ClassicRamp(
@@ -337,7 +337,7 @@ enum class AccentColor(val storageValue: String, val label: String) {
         const val DEFAULT_CUSTOM_HEX = "#149A78"
 
         fun fromStorage(raw: String?): AccentColor =
-            entries.firstOrNull { it.storageValue == raw } ?: MINT
+            entries.firstOrNull { it.storageValue == raw } ?: WHOOP_BLUE
 
         /** Parse `#RRGGBB` to a Color, falling back to [fallback] on any malformed value. */
         fun parseHex(hex: String, fallback: Color): Color {
@@ -369,13 +369,13 @@ object AccentPrefs {
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
     /** Live accent choice + custom hex read by the Palette accent getters; defaults until [load] runs. */
-    var color by mutableStateOf(AccentColor.MINT)
+    var color by mutableStateOf(AccentColor.WHOOP_BLUE)
         private set
     var customHex by mutableStateOf(AccentColor.DEFAULT_CUSTOM_HEX)
         private set
 
     fun load(ctx: Context) {
-        color = AccentColor.fromStorage(prefs(ctx).getString(KEY_COLOR, AccentColor.MINT.storageValue))
+        color = AccentColor.fromStorage(prefs(ctx).getString(KEY_COLOR, AccentColor.WHOOP_BLUE.storageValue))
         customHex = prefs(ctx).getString(KEY_CUSTOM, AccentColor.DEFAULT_CUSTOM_HEX)
             ?: AccentColor.DEFAULT_CUSTOM_HEX
     }
