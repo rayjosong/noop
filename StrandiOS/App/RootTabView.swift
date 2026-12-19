@@ -114,7 +114,12 @@ struct RootTabView: View {
                 guard selectedTab != 0 else { return }
                 let dx = v.translation.width, dy = v.translation.height
                 guard abs(dx) > 60, abs(dx) > abs(dy) * 1.6 else { return }
-                let next = min(4, max(0, selectedTab + (dx < 0 ? 1 : -1)))
+                let step = dx < 0 ? 1 : -1
+                var next = min(4, max(0, selectedTab + step))
+                // Skip Coach (tag 3) when disabled so a swipe never lands on an empty tag.
+                if next == 3 && !coachEnabled {
+                    next = min(4, max(0, next + step))
+                }
                 if next != selectedTab {
                     withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = next }
                 }
@@ -126,9 +131,9 @@ struct RootTabView: View {
         // its dynamic interaction with scrolling content automatically; older supported releases use
         // the corresponding system material and safe-area behaviour from the same TabView.
         TabView(selection: nativeTabSelection) {
-            tab(todayTabRoot, "Today", "square.grid.2x2", path: $tabPaths[0], scrollSignal: scrollTop[0]).tag(0)
-            tab(TrendsView(), "Trends", "chart.line.uptrend.xyaxis", path: $tabPaths[1], scrollSignal: scrollTop[1]).tag(1)
-            tab(SleepView(), "Sleep", "bed.double", path: $tabPaths[2], scrollSignal: scrollTop[2]).tag(2)
+            tab(todayTabRoot, "Today", "house.fill", path: $tabPaths[0], scrollSignal: scrollTop[0]).tag(0)
+            tab(WhoopHealthHubView(), "Health", "heart.text.square", path: $tabPaths[1], scrollSignal: scrollTop[1]).tag(1)
+            tab(TrendsView(), "Trends", "chart.line.uptrend.xyaxis", path: $tabPaths[2], scrollSignal: scrollTop[2]).tag(2)
             // K3: Coach promoted to a top-level tab (was behind the More list). The sparkles icon
             // matches the More-tab row and the macOS sidebar entry.
             // Conditional on the master switch. The tags stay LITERAL rather than being renumbered when
@@ -226,8 +231,8 @@ struct RootTabView: View {
                 withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = 3 }
                 router.requestedDestination = nil
             case .trends:
-                // Trends is a primary tab on iPhone (not a pillar sheet) — switch to it.
-                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = 1 }
+                // Trends is a primary tab on iPhone (tag 2) — switch to it.
+                withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = 2 }
                 router.requestedDestination = nil
             case .activeWorkout:
                 // The Today active-workout indicator opens Live through the quick-action Live sheet; once
@@ -369,15 +374,36 @@ struct RootTabView: View {
     private func quickActionDestination(_ action: QuickAction) -> some View {
         switch action {
         case .menu:
-            QuickActionSheet { picked in
-                // Swap the menu for the chosen destination on the next runloop so the sheet
-                // re-presents cleanly (avoids dismiss/re-present races). Calm easing on re-present.
-                quickAction = nil
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                    withAnimation(Self.sheetEase) { quickAction = picked }
+            QuickActionSheet(
+                onPick: { picked in
+                    // Swap the menu for the chosen destination on the next runloop so the sheet
+                    // re-presents cleanly (avoids dismiss/re-present races). Calm easing on re-present.
+                    quickAction = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        withAnimation(Self.sheetEase) { quickAction = picked }
+                    }
+                },
+                onJump: { jump in
+                    quickAction = nil
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                        switch jump {
+                        case .trends:
+                            withAnimation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.24)) { selectedTab = 2 }
+                        case .devices:
+                            showDevices = true
+                        case .alarms:
+                            routedPillar = .alarms
+                        case .sleep:
+                            withAnimation(Self.sheetEase) { quickAction = .sleep }
+                        case .dataSources:
+                            withAnimation(Self.sheetEase) { quickAction = .dataSources }
+                        case .settings:
+                            withAnimation(Self.sheetEase) { quickAction = .settings }
+                        }
+                    }
                 }
-            }
-            .presentationDetents([.height(344)])
+            )
+            .presentationDetents([.height(456)])
             .presentationDragIndicator(.hidden)
         case .live:
             quickScreen(LiveView())
@@ -387,6 +413,12 @@ struct RootTabView: View {
             quickScreen(InsightsView())
         case .breathe:
             quickScreen(BreathingView())
+        case .sleep:
+            quickScreen(SleepView())
+        case .dataSources:
+            quickScreen(DataSourcesView())
+        case .settings:
+            quickScreen(SettingsView())
         }
     }
 
@@ -472,10 +504,12 @@ struct RootTabView: View {
                     MoreRow("Compare", "rectangle.split.2x1.fill", .compare)
                 }
                 moreSection("Body") {
+                    MoreRow("Sleep", "bed.double", .sleep)
                     MoreRow("Live", "waveform.path.ecg", .live)
                     MoreRow("Workouts", "figure.run", .workouts)
                     MoreRow("Lift Log", "dumbbell.fill", .liftLog)
                     MoreRow("Health", "heart.text.square.fill", .health)
+                    MoreRow("Vitality", "hourglass", .healthspan)
                     MoreRow("Lab Book", "books.vertical.fill", .labBook)
                     MoreRow("Stress", "bolt.heart.fill", .stress)
                     MoreRow("Breathe", "wind", .breathe)
@@ -514,6 +548,7 @@ struct RootTabView: View {
                     MoreRow("Siri & Shortcuts", "mic.fill", .siriShortcuts)
                     // #477 lives here rather than inside Settings: the strap-battery levers are the
                     // ones people reach for when a strap is running down, so they get their own row.
+                    MoreRow("Devices", "applewatch.side.right", .devices)
                     MoreRow("Power saving", "battery.25", .powerSaving)
                     MoreRow("Settings", "gearshape.fill", .settings)
                 }
@@ -598,9 +633,9 @@ struct RootTabView: View {
 /// registration in `moreTab`.
 private enum MoreDestination: Hashable {
     case insightsHub, intelligence, coach, insights, explore, compare
-    case live, workouts, liftLog, health, labBook, stress, breathe, intervals, rhythm
+    case sleep, live, workouts, liftLog, health, healthspan, labBook, stress, breathe, intervals, rhythm
     case fusedRecord, appleHealth, miBand, dataSources, backupSync, shortcutsExport, noopLimitations
-    case alarms, automations, testCentre, siriShortcuts, powerSaving, settings
+    case alarms, automations, testCentre, siriShortcuts, devices, powerSaving, settings
 
     @ViewBuilder var destination: some View {
         switch self {
@@ -610,10 +645,12 @@ private enum MoreDestination: Hashable {
         case .insights:        InsightsView()
         case .explore:         MetricExplorerView()
         case .compare:         CompareView()
+        case .sleep:           SleepView()
         case .live:            LiveView()
         case .workouts:        WorkoutsView()
         case .liftLog:         LiftLogView()
         case .health:          HealthView()
+        case .healthspan:      WhoopHealthHubView(initialSegment: .healthspan)
         case .labBook:         LabBookView()
         case .stress:          StressView()
         case .breathe:         BreathingView()
@@ -630,6 +667,7 @@ private enum MoreDestination: Hashable {
         case .automations:     AutomationsView()
         case .testCentre:      TestCentreView()
         case .siriShortcuts:   SiriShortcutsSettingsView()
+        case .devices:         DevicesView()
         case .powerSaving:     PowerSavingView()
         case .settings:        SettingsView()
         }
@@ -690,15 +728,23 @@ private struct MoreRow: View {
 /// The destinations the centre FAB can present. `.menu` is the action sheet itself; the rest
 /// route to existing screens. `Identifiable` so it drives `.sheet(item:)`.
 private enum QuickAction: Int, Identifiable {
-    case menu, live, workout, journal, breathe
+    case menu, live, workout, journal, breathe, sleep, dataSources, settings
+    var id: Int { rawValue }
+}
+
+private enum QuickJump: Int, Identifiable {
+    case sleep, trends, devices, alarms, dataSources, settings
     var id: Int { rawValue }
 }
 
 /// The bottom sheet of quick actions presented by the centre FAB. Spec bottom sheet: surfaceOverlay
-/// fill, gold hairline top edge, grab handle, three flat action rows that route to existing screens.
+/// fill, hairline top edge, grab handle, four flat action rows, and one-tap shortcuts to Sleep,
+/// Trends, Devices, Alarms, Data Sources, and Settings.
 private struct QuickActionSheet: View {
-    /// Called with the picked destination (the host swaps the menu for that screen).
+    /// Called with the picked quick-action screen (the host swaps the menu for that screen).
     let onPick: (QuickAction) -> Void
+    /// Called with a quick-jump shortcut (tab switch, Devices/Alarms sheet, or modal screen).
+    let onJump: (QuickJump) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -725,6 +771,24 @@ private struct QuickActionSheet: View {
             }
             .padding(.horizontal, 16)
 
+            Divider()
+                .overlay(StrandPalette.hairline)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
+                spacing: 8
+            ) {
+                jumpChip("Sleep", icon: "bed.double", .sleep)
+                jumpChip("Trends", icon: "chart.line.uptrend.xyaxis", .trends)
+                jumpChip("Devices", icon: "applewatch.side.right", .devices)
+                jumpChip("Alarms", icon: "alarm.fill", .alarms)
+                jumpChip("Data Sources", icon: "externaldrive.fill", .dataSources)
+                jumpChip("Settings", icon: "gearshape.fill", .settings)
+            }
+            .padding(.horizontal, 16)
+
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -738,6 +802,27 @@ private struct QuickActionSheet: View {
                 }
                 .ignoresSafeArea()
         )
+    }
+
+    private func jumpChip(_ title: LocalizedStringKey, icon: String, _ target: QuickJump) -> some View {
+        Button { onJump(target) } label: {
+            VStack(spacing: 4) {
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(StrandPalette.accent)
+                Text(title)
+                    .font(StrandFont.caption.weight(.medium))
+                    .foregroundStyle(StrandPalette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 9)
+            .padding(.horizontal, 6)
+            .background(NoopPanelSurface(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     /// One flat action row: hued line-icon tile + title, inset surface, hairline border.

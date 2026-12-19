@@ -68,23 +68,30 @@ public struct TimeOfDayBackground: View {
     private var drift: Bool { animated && !motion.poseStill(reduceMotion) }
 
     public var body: some View {
-        GeometryReader { geo in
-            let size = geo.size
-            ZStack {
-                // 1) The canvas — always the WHOOP dark base (a hair deeper at night).
-                base
+        Group {
+            if colorScheme == .dark {
+                // Dark mode renders a stark, pure black canvas (WHOOP style) with no sky/stars.
+                NoopVisualStyle.canvas
+            } else {
+                GeometryReader { geo in
+                    let size = geo.size
+                    ZStack {
+                        // 1) The canvas — light mode keeps the neutral surfaceBase.
+                        base
 
-                // 2) The per-part wash (gradients + sun/moon/stars). Static; cheap.
-                AtmosphereWash(dayPart: dayPart, isLight: colorScheme == .light)
+                        // 2) The per-part wash (gradients + sun/moon/stars). Static; cheap.
+                        AtmosphereWash(dayPart: dayPart, isLight: true)
 
-                // 3) Slow-drifting soft shapes (clouds for day/dusk, orbs for night/dawn).
-                //    A single animation tick drives a horizontal loop; Reduce Motion pins it.
-                FloatingLayer(dayPart: dayPart,
-                              isLight: colorScheme == .light,
-                              size: size,
-                              drift: drift)
+                        // 3) Slow-drifting soft shapes (clouds for day/dusk, orbs for night/dawn).
+                        //    A single animation tick drives a horizontal loop; Reduce Motion pins it.
+                        FloatingLayer(dayPart: dayPart,
+                                      isLight: true,
+                                      size: size,
+                                      drift: drift)
+                    }
+                    .frame(width: size.width, height: size.height)
+                }
             }
-            .frame(width: size.width, height: size.height)
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)            // pure backdrop — never steals touches

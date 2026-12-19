@@ -111,8 +111,8 @@ enum class HrvWindow(val raw: String) {
 
 /**
  * How the Sleep tab draws the night's stage timeline (#sleep-chart-style). Display-only — no metric or
- * stored value changes; it only picks which chart renders. Default [CLASSIC] so nobody's view changes
- * unless they opt in.
+ * stored value changes; it only picks which chart renders. Default [FILLED] for the WHOOP-style filled
+ * hypnogram (falls back to [CLASSIC] when a night lacks timestamped segments).
  */
 enum class SleepChartStyle(val raw: String) {
     /** The long-standing per-stage-rows timeline (Awake/Light/Deep/REM each on their own track). */
@@ -141,7 +141,7 @@ enum class SleepChartStyle(val raw: String) {
         }
 
     companion object {
-        fun fromRaw(raw: String?): SleepChartStyle = entries.firstOrNull { it.raw == raw } ?: CLASSIC
+        fun fromRaw(raw: String?): SleepChartStyle = entries.firstOrNull { it.raw == raw } ?: FILLED
     }
 }
 
@@ -229,7 +229,7 @@ object UnitPrefs {
     /** SharedPreferences key for the Sleep tab's stage-chart style (#sleep-chart-style). */
     const val KEY_SLEEP_CHART_STYLE = "sleep.chart.style"
 
-    /** The Sleep stage-chart style (default CLASSIC per-stage rows). Display-only. */
+    /** The Sleep stage-chart style (default FILLED hypnogram). Display-only. */
     fun sleepChartStyle(context: Context): SleepChartStyle =
         SleepChartStyle.fromRaw(NoopPrefs.of(context).getString(KEY_SLEEP_CHART_STYLE, null))
 

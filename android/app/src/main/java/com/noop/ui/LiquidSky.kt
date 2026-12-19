@@ -257,8 +257,12 @@ private val liquidSettleColor: Color
  */
 @Composable
 fun LiquidSky(hour: Double? = null, modifier: Modifier = Modifier) {
-    val renderStill = rememberPoseStill()
     val settle = liquidSettleColor
+    if (!Palette.isLight) {
+        Canvas(modifier = modifier) { drawRect(color = settle) }
+        return
+    }
+    val renderStill = rememberPoseStill()
     val h = hour ?: liquidLiveHour()
 
     if (renderStill) {
@@ -298,6 +302,10 @@ fun LiquidSky(hour: Double? = null, modifier: Modifier = Modifier) {
 @Composable
 fun LiquidSkyStatic(hour: Double? = null, modifier: Modifier = Modifier, settleStrength: Float = 1f) {
     val settle = liquidSettleColor
+    if (!Palette.isLight) {
+        Canvas(modifier = modifier) { drawRect(color = settle) }
+        return
+    }
     val h = hour ?: liquidLiveHour()
     Canvas(modifier = modifier) {
         renderLiquidSky(hour = h, now = 0.0, settle = settle, animate = false, settleStrength = settleStrength)

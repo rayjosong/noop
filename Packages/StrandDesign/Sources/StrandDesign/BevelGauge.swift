@@ -91,21 +91,19 @@ public struct BevelGauge: View {
         .frame(width: diameter, height: diameter)
     }
 
-    /// The non-animating backdrop: frosted disc behind the arc + the faint full-span track "well".
+    private static let trackColor = Color(light: "#E5E5EA", dark: "#2C2C2E")
+
+    /// The non-animating backdrop: flat full-span track in WHOOP `#2C2C2E`.
     private var staticBackdrop: some View {
-        ZStack {
-            innerDisc
-            // Faint full-span track — the inset "well" the score arc sits in.
-            arcShape(to: 1.0)
-                .stroke(StrandPalette.surfaceInset,
-                        style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-        }
+        arcShape(to: 1.0)
+            .stroke(Self.trackColor,
+                    style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
     }
 
-    /// The live layer: the filled gradient arc + its clean end-cap dot (both driven by animatedFraction).
+    /// The live layer: the filled progress arc + crisp flat end-cap dot (both driven by animatedFraction).
     private var animatedArc: some View {
         ZStack {
-            // Filled gradient arc.
+            // Filled arc.
             arcShape(to: animatedFraction)
                 .stroke(
                     AngularGradient(gradient: gradient, center: .center,
@@ -113,28 +111,14 @@ public struct BevelGauge: View {
                     style: StrokeStyle(lineWidth: lineWidth, lineCap: .round)
                 )
 
-            // Clean end-cap dot at the arc tip.
+            // Crisp flat end-cap dot at the arc tip (no shadow/bloom).
             if animatedFraction > 0.001 { endCap }
         }
     }
 
-    // Frosted inner disc behind the arc — gives the gauge a glassy "well".
-    private var innerDisc: some View {
-        Circle()
-            .fill(
-                RadialGradient(
-                    colors: [StrandPalette.surfaceInset.opacity(0.0), StrandPalette.surfaceInset.opacity(0.55)],
-                    center: .center, startRadius: diameter * 0.10, endRadius: diameter * 0.5
-                )
-            )
-            .overlay(Circle().strokeBorder(StrandPalette.hairline.opacity(0.5), lineWidth: 1))
-            .padding(lineWidth * 1.4)
-    }
-
-    // Design Reset (WHOOP): NO outer bloom. Fill-contrast carries the arc edge, so the ring reads as a
-    // clean, crisp Material instrument rather than a skeuomorphic glow. `bloomActive` stays in the
-    // signature (callers still pass it) but no longer renders. The track + disc now live in
-    // `staticBackdrop` and the filled arc + tip in `animatedArc` (see `body`).
+    // Design Reset (WHOOP): flat track, NO inner frosted disc, NO outer bloom. Fill contrast carries
+    // the arc edge cleanly on `#000000` / `#16181C`. `bloomActive` stays in the signature for callers
+    // but no longer renders.
 
     private var endCap: some View {
         GeometryReader { geo in
@@ -143,12 +127,9 @@ public struct BevelGauge: View {
             let tipAngle = startAngle.radians + (arcSpanDegrees * .pi / 180) * animatedFraction
             let pt = CGPoint(x: center.x + radius * cos(tipAngle),
                              y: center.y + radius * sin(tipAngle))
-            // Clean Material tip: a single small solid dot at the arc end. The large
-            // blurred halo is gone; only a very faint shadow keeps it from looking pasted on.
-            Circle().fill(StrandPalette.tipCore)
-                .frame(width: lineWidth * 0.7, height: lineWidth * 0.7)
-                .overlay(Circle().fill(tipColor).opacity(0.35))
-                .shadow(color: tipColor.opacity(0.35), radius: lineWidth * 0.18)
+            Circle()
+                .fill(StrandPalette.tipCore)
+                .frame(width: lineWidth * 0.55, height: lineWidth * 0.55)
                 .position(pt)
         }
     }

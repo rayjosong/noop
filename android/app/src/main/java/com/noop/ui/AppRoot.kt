@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +30,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CompareArrows
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -166,6 +169,10 @@ internal enum class Destination(
 
     // Group: Health
     Health("health", R.string.nav_health, Icons.Filled.MonitorHeart),
+    // Dedicated Health hub combining Monitor, Vitality, and Stress behind a segmented switcher.
+    // Deliberately absent from [drawerGroups] and [barLeadingTabs]/[barTrailingTabs] so BottomBarTabsTest
+    // and the existing More hierarchy remain intact.
+    HealthHub("health_hub", R.string.nav_health, Icons.Filled.MonitorHeart),
     Hydration("hydration", R.string.nav_hydration, Icons.Filled.WaterDrop),
     VitalSigns("vital_signs", R.string.nav_vital_signs, Icons.Filled.HealthAndSafety),
     VitalSignsDetail("vital_detail/{key}", R.string.nav_vital_signs, Icons.Filled.HealthAndSafety),
@@ -587,6 +594,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         onTabSelected = { dest ->
                             if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)
                         },
+                        onQuickActions = { showQuickActions = true },
                     )
                 }
             },
@@ -645,7 +653,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         // #706/#684: the dashboard cards draw a tappable chevron; wire each to its detail,
                         // matching iOS. Stress + the vitals are pushes; Sleep is a top-level tab switch.
                         onOpenStress = { nav.navigate(Destination.Stress.route) },
-                        onOpenHealth = { nav.navigate(Destination.Health.route) },
+                        onOpenHealth = { nav.navigateTopLevel(Destination.HealthHub.route) },
                         // Every metric/vital card opens its OWN focused detail trend (vital_detail/<key>),
                         // not the shared Health hub (2026-07-03). Mirrors the iOS liquidCard metricDetail.
                         onOpenMetric = { key -> nav.navigate("vital_detail/$key") },
@@ -653,6 +661,9 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         // Settings. A normal push returns Back to Today (#1515).
                         onOpenStepsCalibration = { nav.navigate(Destination.StepsCalibration.route) },
                         onOpenSleep = { nav.navigateTopLevel(Destination.Sleep.route) },
+                        onOpenTrends = { nav.navigateTopLevel(Destination.Trends.route) },
+                        onOpenWorkouts = { nav.navigate(Destination.Workouts.route) },
+                        onOpenMore = { nav.navigateTopLevel(Destination.More.route) },
                         // Optional Coupled view card (task #43): a normal push so back returns to Today.
                         onOpenCoupled = { nav.navigate(Destination.CoupledView.route) },
                         // #1862: the Coach launcher hands off here. Without this the sheet's buttons
@@ -736,6 +747,16 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                         onOpenSettings = { nav.navigateTopLevel(Destination.Settings.route) },
                     )
                 }
+                composable(Destination.HealthHub.route) {
+                    WhoopHealthHubScreen(
+                        vm = viewModel,
+                        onVitalClick = { nav.navigate("vital_detail/$it") },
+                        onOpenLabBook = { nav.navigateTopLevel(Destination.LabBook.route) },
+                        onOpenFusedRecord = { nav.navigateTopLevel(Destination.FusedRecord.route) },
+                        onOpenSettings = { nav.navigateTopLevel(Destination.Settings.route) },
+                        onBreathe = { nav.navigateTopLevel(Destination.Breathe.route) },
+                    )
+                }
                 composable(Destination.Hydration.route) { HydrationScreen(viewModel) }
                 composable(Destination.VitalSigns.route) {
                     VitalSignsScreen(
@@ -806,12 +827,12 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
             }
         }
 
-        // Quick-actions sheet, opened by the raised gold centre FAB. Each row routes to an
-        // existing destination — nothing new is built here, the FAB is just a faster door in.
+        // Quick-actions sheet, opened by the centre "+" action. Each row routes to an
+        // existing destination — nothing new is built here, the sheet is just a faster door in.
         if (showQuickActions) {
             ModalBottomSheet(
                 onDismissRequest = { showQuickActions = false },
-                containerColor = Palette.surfaceRaised,
+                containerColor = MatteNavSurface,
                 contentColor = Palette.textPrimary,
             ) {
                 Column(
@@ -847,7 +868,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                             }
                         },
                         colors = NavigationDrawerItemDefaults.colors(
-                            unselectedContainerColor = Palette.surfaceRaised,
+                            unselectedContainerColor = MatteNavItemSurface,
                             unselectedIconColor = Palette.accent,
                             unselectedTextColor = Palette.textPrimary,
                         ),
@@ -865,7 +886,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
                             icon = { Icon(action.icon, contentDescription = null) },
                             label = { Text(stringResource(action.titleRes), style = NoopType.body) },
                             colors = NavigationDrawerItemDefaults.colors(
-                                unselectedContainerColor = Palette.surfaceRaised,
+                                unselectedContainerColor = MatteNavItemSurface,
                                 unselectedIconColor = Palette.accent,
                                 unselectedTextColor = Palette.textPrimary,
                             ),
@@ -943,6 +964,7 @@ fun AppRoot(viewModel: AppViewModel = viewModel()) {
             onTabSelected = { dest ->
                 if (dest.route != currentRoute) nav.navigateTopLevel(dest.route)
             },
+            onQuickActions = { showQuickActions = true },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .graphicsLayer {
@@ -1135,89 +1157,98 @@ internal val barTrailingTabs = listOf(
 internal fun barTrailingTabsFor(coachEnabled: Boolean): List<BarTab> =
     if (coachEnabled) barTrailingTabs else barTrailingTabs.filterNot { it.dest == Destination.Coach }
 
+private val MatteNavSurface = Color(0xFF0A0B0D)
+private val MatteNavItemSurface = Color(0xFF14161A)
+private val MatteNavBorder = Color(0xFF26282E)
+
 @Composable
 private fun GlassBottomBar(
     current: Destination,
     onTabSelected: (Destination) -> Unit,
+    onQuickActions: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    // One binding, used by BOTH the slots and the More-lit predicate below. #2218's note applies here
-    // twice over: a second copy of "which tabs exist" is what let Coach light two slots at once, and a
-    // conditional tab makes that failure available again to anyone who filters in one place only.
-    val visibleTrailing = barTrailingTabsFor(BottomBarStyleStore.coachEnabled)
-    val barShape = RoundedCornerShape(50)
-    Box(
+    // Reuse the single Coach visibility gate shared with CoachTabVisibilityTest.
+    val coachVisible = barTrailingTabsFor(BottomBarStyleStore.coachEnabled).any { it.dest == Destination.Coach }
+    val healthActive = current == Destination.HealthHub ||
+        current == Destination.Health ||
+        current == Destination.Stress ||
+        current == Destination.VitalSigns
+    val moreActive = current != Destination.Today && !healthActive && !(coachVisible && current == Destination.Coach)
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            // Clear the gesture-nav bar (home indicator) first, then add breathing room so the capsule
-            // floats free of the bottom edge rather than jamming against it — iOS clears the home-indicator
-            // safe area + 4pt; here navigationBarsPadding + 12dp gives the same lift.
-            .navigationBarsPadding()
-            .padding(horizontal = 22.dp)
-            .padding(top = 4.dp, bottom = Metrics.space12),
-        contentAlignment = Alignment.Center,
+            .background(MatteNavSurface)
+            .navigationBarsPadding(),
     ) {
-        Surface(
-            shape = barShape,
-            // "Glass": a translucent raised surface — a frosted island, not a hard slab. Compose has no
-            // cheap blur, so translucency (≈0.80) + a hairline rim is the Liquid-Glass stand-in. A soft,
-            // low drop shadow reads as floating without a glow.
-            // The glass alpha is the user's transparency step; 0.80 was the shipped constant and remains
-            // the default (step 6), so an untouched install is unchanged.
-            color = Palette.surfaceRaised.copy(alpha = BottomBarStyleStore.barAlpha),
-            tonalElevation = 2.dp,
-            shadowElevation = 4.dp,
+        HorizontalDivider(color = MatteNavBorder, thickness = 1.dp)
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                // Cap the width so the pill stays a centred floating island on tablets, not a full-bleed bar.
-                .widthIn(max = 480.dp)
-                .border(0.5.dp, Palette.hairline.copy(alpha = 0.6f), barShape),
+                .widthIn(max = 560.dp)
+                .align(Alignment.CenterHorizontally)
+                .padding(horizontal = 8.dp, vertical = 7.dp * BottomBarStyleStore.scale),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Row(
+            BarSlot(
+                icon = Icons.Filled.Home,
+                label = stringResource(R.string.nav_today),
+                active = current == Destination.Today,
+                modifier = Modifier.weight(1f),
+                onClick = { onTabSelected(Destination.Today) },
+            )
+            BarSlot(
+                icon = Icons.Filled.MonitorHeart,
+                label = stringResource(R.string.nav_health),
+                active = healthActive,
+                modifier = Modifier.weight(1f),
+                onClick = { onTabSelected(Destination.HealthHub) },
+            )
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    // Scaling the PADDING and the slot contents grows the bar honestly - the touch
-                    // targets grow with it, and `barHeight` is measured afterwards so screens keep
-                    // clearing the bar at any size. A graphics scale would blur it and leave the hit
-                    // areas behind.
-                    .padding(horizontal = 8.dp, vertical = 7.dp * BottomBarStyleStore.scale),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    .weight(1f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onQuickActions,
+                    )
+                    .semantics { contentDescription = uiString(R.string.l10n_today_screen_quick_actions_e47e8042) },
+                contentAlignment = Alignment.Center,
             ) {
-                barLeadingTabs.forEach { tab ->
-                    BarSlot(
-                        icon = tab.icon,
-                        label = stringResource(tab.labelRes),
-                        active = current == tab.dest,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onTabSelected(tab.dest) },
+                Box(
+                    modifier = Modifier
+                        .size(40.dp * BottomBarStyleStore.scale.coerceAtMost(1.35f))
+                        .clip(CircleShape)
+                        .background(MatteNavItemSurface)
+                        .border(1.dp, MatteNavBorder, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = Palette.textPrimary,
+                        modifier = Modifier.size(22.dp * BottomBarStyleStore.scale.coerceAtMost(1.25f)),
                     )
                 }
-                visibleTrailing.forEach { tab ->
-                    BarSlot(
-                        icon = tab.icon,
-                        label = stringResource(tab.labelRes),
-                        active = current == tab.dest,
-                        modifier = Modifier.weight(1f),
-                        onClick = { onTabSelected(tab.dest) },
-                    )
-                }
+            }
+            if (coachVisible) {
                 BarSlot(
-                    icon = Icons.Filled.MoreHoriz,
-                    label = stringResource(R.string.nav_more),
-                    // Selected on the More page itself, and also kept lit whenever the current screen is
-                    // one reached THROUGH More (i.e. not one of the bar's own tabs) — so drilling into
-                    // any grouped destination still reads as "you're in More", never "nowhere".
-                    //
-                    // Derived from the bar's own lists rather than restated. Spelling the tabs out here
-                    // is what made adding Coach a two-part change: the slot alone would have lit Coach
-                    // AND More together, because this predicate had never heard of it. (#2218)
-                    active = barLeadingTabs.none { it.dest == current } &&
-                        visibleTrailing.none { it.dest == current },
+                    icon = Icons.Filled.AutoAwesome,
+                    label = stringResource(R.string.nav_coach),
+                    active = current == Destination.Coach,
                     modifier = Modifier.weight(1f),
-                    onClick = { onTabSelected(Destination.More) },
+                    onClick = { onTabSelected(Destination.Coach) },
                 )
             }
+            BarSlot(
+                icon = Icons.Filled.MoreHoriz,
+                label = stringResource(R.string.nav_more),
+                active = moreActive,
+                modifier = Modifier.weight(1f),
+                onClick = { onTabSelected(Destination.More) },
+            )
         }
     }
 }

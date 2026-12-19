@@ -10,9 +10,9 @@ import SwiftUI
 // A 240° open gauge arc (gap at the bottom), thick rounded-cap stroke filled
 // with an AngularGradient sampling the recovery gradient (WHOOP: value-based
 // green→yellow→red via `recoveryStops`), filled to score/100 of the 240° span
-// over a faint `surfaceInset` track. NO outer bloom (WHOOP-flat); a crisp leading
-// bead at the fill tip; a draw-in animation when the value changes. Center shows the
-// big rounded-700 number (no %), a state word tinted to the sampled color, and an
+// over a flat `#2C2C2E` track. NO outer bloom (WHOOP-flat); a crisp flat leading
+// dot at the fill tip; a draw-in animation when the value changes. Center shows the
+// big condensed bold number (no %), a state word tinted to the sampled color, and an
 // optional supporting line.
 //
 // This is also the app's BRAND GLYPH: an open ~80% ring + a SOLID ACCENT CORE DOT
@@ -147,7 +147,7 @@ public struct RecoveryRing: View {
     private var wordmark: some View {
         let size = diameter * 0.052
         return Text("NOOP")
-            .font(StrandFont.rounded(size, weight: .bold))
+            .font(.system(size: size, weight: .bold, design: .default))
             .tracking(size * 0.34)                 // ≈ .34em
             .foregroundStyle(StrandPalette.textTertiary)
             .offset(y: -diameter * 0.205)

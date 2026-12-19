@@ -5,10 +5,10 @@ import SwiftUI
 
 // MARK: - Strain Gauge (§9.1 strain ramp)
 //
-// Blue Effort gauge for the strain/effort scale (WHOOP: the always-blue effort ramp,
-// no gold). Same open-gauge instrument language as the Recovery Ring, but cardiovascular
-// output instead of the value-based recovery scale. Filled to strain/outOf of a 240° arc,
-// flat and crisp (no bloom) with a clean leading bead at the tip.
+// Blue Effort gauge for the strain/effort scale (WHOOP: electric blue `#4A90E2`/`#0093E7` ramp,
+// flat `#2C2C2E` track, no outer bloom). Same open-gauge instrument language as the Recovery Ring,
+// but cardiovascular output instead of the value-based recovery scale. Filled to strain/outOf of a
+// 240° arc, flat and crisp (no bloom) with a clean flat tip dot.
 //
 // `outOf` is the maximum of the scale the passed `strain` is ON (default 21 for the
 // WHOOP Day-Strain axis). The Effort hero gauge passes the value already converted to

@@ -83,12 +83,14 @@ fun LiquidScreenSky(height: Dp = 340.dp, fillHeight: Boolean = false) {
             .background(Palette.surfaceBase)
             .clearAndSetSemantics {}, // decorative — invisible to TalkBack
     ) {
-        // The static time-of-day sky, top-aligned, settling into Palette.surfaceBase over its lower half.
-        LiquidSkyStatic(
-            hour = null, // live local hour (hour + minute/60)
-            modifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(height),
-            // A partial settle in fill-height mode keeps the horizon tint alive behind the scroll.
-            settleStrength = if (fillHeight) 0.78f else 1f,
-        )
+        if (Palette.isLight) {
+            // The static time-of-day sky, top-aligned, settling into Palette.surfaceBase over its lower half.
+            LiquidSkyStatic(
+                hour = null, // live local hour (hour + minute/60)
+                modifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth().height(height),
+                // A partial settle in fill-height mode keeps the horizon tint alive behind the scroll.
+                settleStrength = if (fillHeight) 0.78f else 1f,
+            )
+        }
     }
 }

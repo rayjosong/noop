@@ -22,7 +22,7 @@ public enum ChartStyle: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public static func resolve(_ raw: String) -> ChartStyle { ChartStyle(rawValue: raw) ?? .titanium }
+    public static func resolve(_ raw: String) -> ChartStyle { ChartStyle(rawValue: raw) ?? .classic }
 }
 
 /// The Sleep tab's stage-CHART shape (distinct from `ChartStyle`, which is colours): the long-standing
@@ -63,7 +63,7 @@ public enum SleepChartStyle: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public static func resolve(_ raw: String) -> SleepChartStyle { SleepChartStyle(rawValue: raw) ?? .classic }
+    public static func resolve(_ raw: String) -> SleepChartStyle { SleepChartStyle(rawValue: raw) ?? .filled }
 }
 
 /// Which stage-colour ramp a sleep chart draws with: NOOP's own tokens, Oura's ramp (Ribbon), or Garmin's
@@ -107,7 +107,7 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public static func resolve(_ raw: String) -> AccentColor { AccentColor(rawValue: raw) ?? .mint }
+    public static func resolve(_ raw: String) -> AccentColor { AccentColor(rawValue: raw) ?? .whoopBlue }
 
     /// The chrome accent. `.custom` resolves the stored hex at read time.
     public var accent: Color {

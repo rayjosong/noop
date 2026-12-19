@@ -86,10 +86,20 @@ fun TimeOfDayBackground(
     modifier: Modifier = Modifier,
     animated: Boolean = true,
 ) {
-    val phase = atmospherePhase(animated)
     val isLight = Palette.isLight
+    if (!isLight) {
+        val base = Palette.surfaceBase
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .clearAndSetSemantics {}
+                .drawBehind { drawRect(color = base) },
+        )
+        return
+    }
+    val phase = atmospherePhase(animated)
     val starColor = Palette.scenicStar
-    val nightDeepen = if (isLight) Color(0x00000000) else Color(0xFF0D1014)
+    val nightDeepen = Color(0x00000000)
 
     // PERF (#scroll-jank): replaces the single phase-reading Canvas with a cached static wash + a thin
     // phase-reading drift layer (same split as the modifier form). Appearance-identical — same draw order.
@@ -123,10 +133,14 @@ fun Modifier.timeOfDayBackground(
     dayPart: DayPart = DayPart.current(),
     animated: Boolean = true,
 ): Modifier {
-    val phase = atmospherePhase(animated)
     val isLight = Palette.isLight
+    if (!isLight) {
+        val base = Palette.surfaceBase
+        return this.drawBehind { drawRect(color = base) }
+    }
+    val phase = atmospherePhase(animated)
     val starColor = Palette.scenicStar
-    val nightDeepen = if (isLight) Color(0x00000000) else Color(0xFF0D1014)
+    val nightDeepen = Color(0x00000000)
     return this
         // Static wash (deepen + gradients + sun/moon/stars) cached once — keyed on the implicit size +
         // the day part + scheme + star tone, NOT the drift phase, so the animation never re-rasterises it.

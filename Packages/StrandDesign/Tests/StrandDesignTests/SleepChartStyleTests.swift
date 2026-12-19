@@ -25,10 +25,11 @@ final class SleepChartStyleTests: XCTestCase {
         XCTAssertEqual(SleepChartStyle.storageKey, "sleep.chart.style")
     }
 
-    func testResolveIsTolerantAndDefaultsToClassic() {
+    func testResolveIsTolerantAndDefaultsToFilled() {
+        XCTAssertEqual(SleepChartStyle.resolve("classic"), .classic)
         XCTAssertEqual(SleepChartStyle.resolve("filled"), .filled)
         XCTAssertEqual(SleepChartStyle.resolve("ribbon"), .ribbon)
-        XCTAssertEqual(SleepChartStyle.resolve("nonsense"), .classic)
-        XCTAssertEqual(SleepChartStyle.resolve(""), .classic)
+        XCTAssertEqual(SleepChartStyle.resolve("nonsense"), .filled)
+        XCTAssertEqual(SleepChartStyle.resolve(""), .filled)
     }
 }

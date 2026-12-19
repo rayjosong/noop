@@ -29,11 +29,6 @@ struct LiquidTodayView: View {
     // only publishes connect/discovery state, never HR. Injected at the app roots beside .environmentObject(model).
     @EnvironmentObject var ble: BLEManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Low Power Mode — and the in-app "Reduce motion in NOOP" toggle — pose the sky still too, the
-    /// behaviour the comment on the sky branch below has always described. Neither has a SwiftUI
-    /// environment key, hence the shared monitor.
-    @ObservedObject private var motion = NoopMotionState.shared
-    private var poseStill: Bool { motion.poseStill(reduceMotion) }
 
     /// Shared with the real Today's card-customise editor so the two stay in sync.
     @AppStorage(DashboardCardPrefs.selectionKey) private var dashboardCardsRaw = ""
@@ -91,7 +86,6 @@ struct LiquidTodayView: View {
     @State private var hostedStressActivityMaskedHours = 0
 
     // sheets / expanders
-    @State private var guideSection: ScoreSection?
     @State private var customizationDestination: TodayCustomizationDestination?
     /// #1862: the optional Coach launcher sheet. Presentation state only — opening it requests nothing.
     @State private var showCoachLauncher = false
@@ -154,8 +148,7 @@ struct LiquidTodayView: View {
     @State private var whoop5StrictRR = false
     @State private var firstRecordedRRDay: String?
     @State private var firstScorableRRDay: String?
-    /// Flips true once the first load() completes. Until then the hero gauges + sky render STATIC so the
-    /// launch data-churn (refresh publish + BLE/HR notifies) isn't fighting 4 live canvases + CoreMotion.
+    /// Flips true once the first load() completes so the dial arcs animate smoothly once data settles.
     @State private var dataLoaded = false
 
     // Custom liquid pull-to-refresh: a vessel that FILLS as you drag, releases into a refresh (replaces
@@ -166,32 +159,14 @@ struct LiquidTodayView: View {
     @State private var pullHaptic = 0
     private let pullThreshold: CGFloat = 80
 
-    /// Measured width of the trailing header-control cluster, feeding the day title's fade mask. Seeded
-    /// with the design-system default so the first frame is not laid out against a reserve of zero.
-    @State private var headerControlsWidth = NoopMetrics.headerControlReserveWidth
-
     /// Mock Vitality purple (#9b7bff) has no exact StrandPalette token in this theme.
     private let liquidPurple = Color(.sRGB, red: 0x9b / 255, green: 0x7b / 255, blue: 0xff / 255, opacity: 1)
     /// The liquid heart pink shared with the sync indicator and LiquidThread.
     private let liquidHeart = StrandPalette.liquidHeart
-    /// Hero / session-start chrome uses theme-aware `NoopPanelSurface` (design-system surfaces that
-    /// flip with Light/Dark). Upstream #1160/#1161 moved the classic RoundedRectangle hero onto
-    /// `StrandPalette.heroFill` / `heroBorder` for the same theme-aware goal; #1068 keeps the panel
-    /// surface treatment while preserving that Light/Dark readability.
-    /// "Card transparency" (0–100, default 100): fades every liquid card surface here — the hero, the
-    /// session-start row, the metric tiles and the `card` helper — in lockstep with the frosted cards.
+    /// "Card transparency" (0–100, default 100): fades every card surface in lockstep with frosted cards.
     /// Content sits above the surface so it stays readable. Mirrors Kotlin `NoopPrefs.cardOpacityPercent`.
     @AppStorage(CardAppearancePrefs.opacityKey) private var cardOpacityPercent = CardAppearancePrefs.defaultPercent
     private var cardOpacity: Double { max(0, min(1, Double(cardOpacityPercent) / 100)) }
-    /// "Sky behind cards" (default ON): extend the day-cycle sky behind the WHOLE scroll so the
-    /// Card-transparency slider reveals it under every card. User-toggleable. Mirrors Kotlin `NoopPrefs.skyBehindCards`.
-    @AppStorage(SkyBehindCardsPrefs.enabledKey) private var skyBehindCards = true
-    /// Day-cycle scene backdrop (#698). Default ON. When off, the liquid Today drops the sky for the plain
-    /// dark canvas — parity with Android and the classic TodayView, which already honour this pref. Mirrors
-    /// Kotlin `NoopPrefs.showDayCycleBackground`.
-    @AppStorage(SceneBackgroundPrefs.enabledKey) private var showDayCycleBackground = true
-    /// Custom background image (#custom-background): when active it overrides the sky in the backdrop below.
-    @ObservedObject private var backgroundStore = BackgroundImageStore.shared
 
     // MARK: - Day navigation (ported from classic Today: swipe + calendar, day-keyed reads)
 
@@ -343,115 +318,54 @@ struct LiquidTodayView: View {
 
                 liquidRefreshIndicator   // grows in the revealed space; a vessel filling with the pull
 
-                VStack(alignment: .leading, spacing: 12) {
-                    scene
-                    // The strain/illness early-warning banner, dropped in the liquid Home rewrite. Liquid is
-                    // the DEFAULT Today on both platforms (RootTabView.swift's liquidTodayEnabled = true,
-                    // RootView.swift likewise), so while this was unmounted a RAISED health alert had no
-                    // home-screen surface at all: it survived only as one push at the moment it fired
-                    // (IllnessNotifier.post) and as HeadsUpCard two taps deep in More → Health. Pinned ABOVE
-                    // the reorderable block — the same position classic TodayView uses on both platforms and
-                    // the same one Android pins it to (TodayScreen.kt) — so a warning cannot be reordered
-                    // below the fold. Renders nothing when model.healthAlert is nil.
+                VStack(alignment: .leading, spacing: 18) {
+                    topBar
                     HealthAlertBanner()
-                    // #105: the live "workout in progress" card, dropped in the liquid Home rewrite. Restored
-                    // here as the SAME leaf the classic TodayView renders (and Android's WorkoutInProgressCard),
-                    // pinned above the reorderable block so an active manual workout is immediately visible
-                    // and taps straight through to Live. Renders nothing when no workout is active.
                     ActiveWorkoutIndicatorSection()
-                    // #today-layout (parity with Android): every Today section — the Charge/Effort/Rest hero
-                    // and Start-session included — renders in the user's saved order. Reorder via the Arrange
-                    // sheet (the header's up/down button; native drag rows); the order persists under the
-                    // byte-identical "today.sectionOrder" key Android uses. A gated-off Start-session renders
-                    // nothing and keeps its slot in the saved order.
+                    coreDialsRow
+                    if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
+                    myDaySection
+                    myPlanSection
+                    myDashboardSection
                     ForEach(sectionOrder) { section in
                         switch section {
-                        case .hero:
-                            heroCard
-                            if chargeLegacyRRGap { ChargeLegacyRRGapNote() }
-                        case .liveSession: if liveSessionsBeta { liveSessionStartRow }
-                        case .synthesis: synthesisSection
-                        case .keyMetrics: keyMetricsSection
-                        case .workouts: lastWorkoutsSection
-                        case .heartRate: heartRateSection
-                        case .recoveryVitals: recoveryVitalsSection
-                        case .yourCards: yourCardsSection
+                        case .hero, .workouts, .yourCards, .addedCards:
+                            EmptyView()
+                        case .liveSession:
+                            if liveSessionsBeta { liveSessionStartRow }
+                        case .synthesis:
+                            synthesisSection
+                        case .keyMetrics:
+                            keyMetricsSection
+                        case .heartRate:
+                            heartRateSection
+                        case .recoveryVitals:
+                            recoveryVitalsSection
                         case .menstrualCycle:
                             if selectedDayOffset == 0 { MenstrualCycleHomeCard() }
-                        // #656: the persistent journal widget (last-7-days strip + tap-through). Now a
-                        // reorderable section like the others — the Arrange sheet moves it. Today only;
-                        // the card self-hides when the reminder toggle is off (an empty branch renders
-                        // nothing yet keeps its slot). Twin of Android TodayScreen's JOURNAL arm.
-                        case .journal: if selectedDayOffset == 0 { JournalReminderCard() }
-                        // #today-hosted-cards: cards the user pulled in from the Trends/Sleep tabs, in the
-                        // order they arranged. Empty (renders nothing) until they add one in Customise.
-                        // Today-only, matching Android's addedCards section gate + the classic TodayView.
-                        case .addedCards: if selectedDayOffset == 0 { hostedCardsSection }
+                        case .journal:
+                            if selectedDayOffset == 0 { JournalReminderCard() }
                         }
                     }
-                    // Opt-in "looks like a workout?" suggestion, dropped in the liquid Home rewrite. Its
-                    // Settings toggle (PuffinExperiment.autoDetectWorkoutsKey) had no visible effect on the
-                    // DEFAULT screen: the card's only mount was classic TodayView, so a user could switch
-                    // auto-detect on and never be shown a single suggestion. Same position classic uses
-                    // (after the cards block, before Data Sources) and the same leaf Android renders.
-                    // Self-gates on the toggle AND on the detector finding an unsaved, un-dismissed window,
-                    // so it renders nothing by default.
                     AutoWorkoutCard()
                     dataSourcesSection
-                    Color.clear.frame(height: 90) // floating tab-bar clearance
+                    Color.clear.frame(height: 90) // tab-bar clearance
                 }
                 .padding(.horizontal, NoopMetrics.screenHPadding)
-                .padding(.top, 30) // sit the title lower into the sky, not jammed under the status bar
+                .padding(.top, 12)
             }
             #if os(macOS)
-            // Keep the phone-shaped column readable + centred on the wide mac detail pane. The sky is a
-            // ScrollView background (full-bleed), so constraining the content column here doesn't touch it.
+            // Keep the phone-shaped column readable + centred on the wide mac detail pane.
             .frame(maxWidth: 680)
             .frame(maxWidth: .infinity)
             #endif
         }
         .coordinateSpace(name: Self.pullSpace)
         #if os(iOS)
-        // #697 parity: ScreenScaffold already stops a vertical scroll from drifting/bouncing the
-        // screen left-right on every other tab. Liquid Today runs its own ScrollView (not
-        // ScreenScaffold) and never got the fix, so it was the one screen left with the spurious
-        // horizontal rubber-band/swipe. `.basedOnSize` only permits horizontal bounce when content
-        // genuinely overflows the width (it does not here, the column is width-capped), so this
-        // brings Today's scroll behaviour in line with the rest of the app without touching the
-        // vertical pull-to-refresh gesture above.
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
         #endif
         .onPreferenceChange(PullOffsetKey.self) { handlePull($0) }
-        // The sky is a FIXED full-bleed backdrop drawn behind the scroll content, edge-to-edge under the
-        // status bar. A ScrollView background does not scroll with the content, so pulling down never
-        // moves the sky (the exact behaviour the scaffold uses on the classic Today).
-        .background(alignment: .top) {
-            ZStack(alignment: .top) {
-                StrandPalette.surfaceBase
-                // Custom background image (#custom-background): a picked photo OVERRIDES the sky, filling
-                // the whole backdrop (same cached image as every other tab, so it's seamless).
-                if backgroundStore.isActive {
-                    BackgroundImageBackdrop()
-                }
-                // Day-cycle scene (#698): the sky only paints when the toggle is ON AND no custom image is
-                // active; off = the plain surfaceBase canvas above (parity with Android + classic TodayView).
-                else if showDayCycleBackground {
-                    // Reduce-motion (and low-power) users get the same sky posed still — no twinkle/breath.
-                    // Also static until the first data load settles, so launch isn't fighting a live sky too.
-                    // "Sky behind cards" (opt-in): fill the whole backdrop with a softer settle so the sky
-                    // reads under every card, instead of the default 340 top band that dissolves to canvas.
-                    Group {
-                        if poseStill || !dataLoaded { LiquidSkyStatic(hour: liveHour, settleStrength: skyBehindCards ? 0.78 : 1) }
-                        else { LiquidSky(hour: liveHour, settleStrength: skyBehindCards ? 0.78 : 1) }
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: skyBehindCards ? nil : 340, alignment: .top)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
-            }
-            .ignoresSafeArea()
-        }
+        .background(StrandPalette.surfaceBase.ignoresSafeArea())
         .coordinateSpace(name: Self.daySwipeSpace)
         .onPreferenceChange(LiquidHeartRateCardFrameKey.self) { heartRateCardFrame = $0 }
         // Swipe left/right to change DAYS (WHOOP-style). Tab-swipe is disabled on Today in RootTabView so
@@ -467,9 +381,6 @@ struct LiquidTodayView: View {
         .task(id: "\(repo.refreshSeq)-\(selectedDayOffset)-\(repo.hydrationSeq)-\(hydrationEnabled)-\(dayCycleModeRaw)") {
             DashboardCardPrefs.migrateLegacyStepsAverage()
             await load()
-        }
-        .sheet(item: $guideSection) { section in
-            NavigationStack { ScoringGuideView(initialSection: section, onClose: { guideSection = nil }) }
         }
         .sheet(item: $customizationDestination) { destination in
             TodayCustomizationSheet(
@@ -562,24 +473,74 @@ struct LiquidTodayView: View {
         }
     }
 
-    // MARK: - Scene (sky title + controls + hero)
+    // MARK: - Compact Top Bar
 
-    private var scene: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ZStack(alignment: .topTrailing) {
-                Button { showDayPicker = true } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(dayTitle)
-                            .font(StrandFont.rounded(28))
+    private var currentStreakDays: Int {
+        let today = Repository.logicalDayKey(Date())
+        return StreakCalculator.streaks(
+            dayKeys: repo.days.map(\.day),
+            qualified: repo.days.map { $0.recovery != nil },
+            today: today
+        ).current
+    }
+
+    private var topBar: some View {
+        HStack(spacing: NoopMetrics.space2) {
+            // Left: profile avatar + data streak pill (opens Settings).
+            Button { showSettings = true } label: {
+                HStack(spacing: 6) {
+                    ProfileAvatarView(imageData: profile.avatarImageData, size: 28)
+                    HStack(spacing: 3) {
+                        Image(systemName: "flame.fill")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(currentStreakDays > 0 ? StrandPalette.metricAmber : StrandPalette.textTertiary)
+                        Text(verbatim: "\(currentStreakDays)")
+                            .font(StrandFont.captionNumber.weight(.bold))
                             .foregroundStyle(StrandPalette.textPrimary)
-                            .shadow(color: .black.opacity(0.4), radius: 10, y: 1)
-                        Text(dateLine)
-                            .font(StrandFont.caption)
-                            .foregroundStyle(StrandPalette.textSecondary)
-                            .shadow(color: .black.opacity(0.35), radius: 8, y: 1)
                     }
-                    .contentShape(Rectangle())
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, 4)
+                }
+                .padding(.leading, 3)
+                .padding(.trailing, 6)
+                .padding(.vertical, 3)
+                .background(
+                    Capsule()
+                        .fill(StrandPalette.surfaceRaised)
+                        .overlay(Capsule().strokeBorder(StrandPalette.hairline, lineWidth: NoopMetrics.hairlineWidth))
+                )
+            }
+            .buttonStyle(LiquidPressStyle())
+            .accessibilityLabel("Profile and settings")
+
+            Spacer(minLength: NoopMetrics.space1)
+
+            // Center: compact < TODAY > day switcher.
+            HStack(spacing: 2) {
+                Button {
+                    let next = Self.clampedDayOffset(current: selectedDayOffset, delta: 1, maxOffset: earliestDayOffset)
+                    guard next != selectedDayOffset else { return }
+                    withAnimation(StrandMotion.interactive) { selectedDayOffset = next }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(selectedDayOffset < earliestDayOffset ? StrandPalette.textSecondary : StrandPalette.textTertiary.opacity(0.4))
+                        .frame(width: 26, height: 30)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(selectedDayOffset >= earliestDayOffset)
+                .accessibilityLabel("Previous day")
+
+                Button { showDayPicker = true } label: {
+                    Text(dayTitle.uppercased())
+                        .font(StrandFont.overlineScaled(11.5))
+                        .tracking(1.2)
+                        .foregroundStyle(StrandPalette.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .padding(.horizontal, 4)
+                        .frame(minHeight: 30)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(dayTitle). Tap to pick a day, swipe to change day.")
@@ -592,85 +553,44 @@ struct LiquidTodayView: View {
                         .frame(minWidth: 320, minHeight: 360)
                         .liquidPopoverAdaptation()
                 }
-                // Long names fade beneath the trailing controls while an expanded transient control
-                // participates in layout and pushes its preceding siblings left. The reserve is the
-                // cluster's MEASURED width, not a constant: a constant is only ever right for the exact
-                // set of controls it was written against, and this row has already gained one (Customize,
-                // #1207) since. Measuring also means the fade tracks the sync capsule as it expands,
-                // which is the push-left behaviour rather than a separate approximation of it.
-                .headerTrailingControlFadeMask(reserving: headerControlsWidth)
-                HStack(spacing: headerClusterSpacing) {
-                    // Profile pic (the one set in Settings) → opens Settings, matching the classic Today.
-                    Button { showSettings = true } label: {
-                        Color.clear.frame(
-                            width: NoopMetrics.compactControlSize,
-                            height: NoopMetrics.compactControlSize
-                        )
-                    }
-                    .nativeLiquidGlassHeaderButton()
-                    .overlay {
-                        GeometryReader { proxy in
-                            let diameter = min(proxy.size.width, proxy.size.height)
-                            ProfileAvatarView(imageData: profile.avatarImageData, size: diameter)
-                                .frame(width: diameter, height: diameter)
-                                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-                        }
-                        .allowsHitTesting(false)
-                    }
-                    .nativeLiquidGlassPhotoFinish()
-                    .accessibilityLabel("Profile and settings")
-                    LiquidAddButton()
-                    LiquidBatteryButton()
-                    // One entry point for section order/visibility and both nested card editors.
-                    Button { customizationDestination = .today } label: {
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(StrandPalette.textPrimary)
-                            .frame(
-                                width: NoopMetrics.compactControlSize,
-                                height: NoopMetrics.compactControlSize
-                            )
-                    }
-                    .nativeLiquidGlassHeaderButton()
-                    .accessibilityLabel("Customize Today")
+
+                Button {
+                    let next = Self.clampedDayOffset(current: selectedDayOffset, delta: -1, maxOffset: earliestDayOffset)
+                    guard next != selectedDayOffset else { return }
+                    withAnimation(StrandMotion.interactive) { selectedDayOffset = next }
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(selectedDayOffset > 0 ? StrandPalette.textSecondary : StrandPalette.textTertiary.opacity(0.4))
+                        .frame(width: 26, height: 30)
+                        .contentShape(Rectangle())
                 }
-                .background(
-                    GeometryReader { proxy in
-                        Color.clear.preference(
-                            key: HeaderControlsWidthKey.self,
-                            value: proxy.size.width
-                        )
-                    }
-                )
-                .zIndex(1)
+                .buttonStyle(.plain)
+                .disabled(selectedDayOffset == 0)
+                .accessibilityLabel("Next day")
             }
-            .onPreferenceChange(HeaderControlsWidthKey.self) { measured in
-                // Ignore sub-point churn so a rounding wobble cannot re-render the mask every frame.
-                guard measured > 0, abs(measured - headerControlsWidth) > 0.5 else { return }
-                headerControlsWidth = measured
-            }
-            // Subtle NOOP wordmark in the sky between header and hero. Perfectly centred (a letter row has
-            // no trailing tracking gap the way `Text(...).tracking()` does), with a tap easter egg.
-            // #today-layout: the hero + Start-session row moved OUT of the scene into the reorderable
-            // section block below. The wordmark's bottom pad (10) + the section VStack's 12 spacing keeps
-            // the default hero-under-wordmark gap at the original 22.
-            LiquidWordmark()
-                .padding(.top, 30)
-                .padding(.bottom, 10)
+            .padding(.horizontal, 4)
+            .background(
+                Capsule()
+                    .fill(StrandPalette.surfaceRaised)
+                    .overlay(Capsule().strokeBorder(StrandPalette.hairline, lineWidth: NoopMetrics.hairlineWidth))
+            )
+
+            Spacer(minLength: NoopMetrics.space1)
+
+            // Right: strap battery % + sync status capsule (opens Devices).
+            LiquidBatteryButton()
         }
+        .frame(minHeight: NoopMetrics.compactControlSize)
     }
 
-    /// One-tap Live Session start (silent guardian, beta) — sits directly under the hero scores, the
-    /// Charge its band is gated on. Same translucent chrome as the hero card so it reads as part of the
-    /// sky scene, quiet by design.
+    /// One-tap Live Session start (silent guardian, beta).
     private var liveSessionStartRow: some View {
         Button { showLiveSession = true } label: {
             HStack(spacing: 10) {
                 Image(systemName: "shield.lefthalf.filled")
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(StrandPalette.metricCyan)
-                // Theme-aware session-start chrome (#1160 parity): NoopPanelSurface + normal text
-                // tokens — light ink on Dark, dark ink on Light. (Was pinned-dark + on-dark tokens.)
                 Text("Start session")
                     .font(StrandFont.subhead)
                     .foregroundStyle(StrandPalette.textPrimary)
@@ -695,45 +615,425 @@ struct LiquidTodayView: View {
         .accessibilityLabel("Start a live session. Beta. Silent strap coaching against today's Charge.")
     }
 
-    private var heroCard: some View {
-        HStack(alignment: .top, spacing: 4) {
-            // #543 carry: an unscored today shows the last scored night's REAL Charge (labelled as prior by
-            // the state pill) rather than an empty vessel, matching the classic Today, the widget/watch/Live
-            // Activity (`Repository.widgetAnchor`) and Android. Effort deliberately does NOT carry — it is
-            // today's own accumulation, so yesterday's number would be a false statement, not a stale one.
-            HeroScoreCell(label: String(localized: "Charge"), score: chargeDisplay.pct,
-                          tint: chargeDisplay.pct.map { StrandPalette.recoveryColor($0) } ?? StrandPalette.chargeColor,
-                          animated: dataLoaded, onGuide: { guideSection = .charge },
-                          detailRoute: .metric(HeroRingMetric.charge))
-            // #45: the hero Effort must honour the user's Effort scale like every other Effort read-out.
-            // Show the value on the chosen scale (0–100 or WHOOP 0–21) with the matching vessel max, and
-            // one decimal on the compressed 0–21 axis to match the app-wide `effortDisplay` convention
-            // (12.6, not a rounded "13"); the 0–100 hero stays a whole number as before.
-            HeroScoreCell(label: String(localized: "Effort"),
-                          score: effortStrain(displayDay).map { UnitFormatter.effortValue($0, scale: effortScale) },
-                          tint: StrandPalette.effortColor, animated: dataLoaded,
-                          onGuide: { guideSection = .effort },
-                          maxValue: effortScale == .whoop ? 21 : 100,
-                          decimals: effortScale == .whoop ? 1 : 0,
-                          detailRoute: .metric(HeroRingMetric.effort))
-            HeroScoreCell(label: String(localized: "Rest"), score: restScore, tint: StrandPalette.restColor,
-                          animated: dataLoaded, onGuide: { guideSection = .rest },
-                          detailRoute: .metric(HeroRingMetric.rest))
-                .overlay(alignment: .top) {
-                    if let sourceLabel = heroSourceLabel {
-                        SourceBadge("\(sourceLabel)", tint: StrandPalette.textSecondary)
-                            // Match the badge's trailing edge to the Rest vessel and centre it on the card border.
-                            .fixedSize()
-                            .frame(width: HeroScoreCell.vesselDiameter, alignment: .trailing)
-                            .offset(y: -(NoopMetrics.space4 + NoopMetrics.sourceBadgeHeight / 2))
-                            .allowsHitTesting(false)
-                            .accessibilityLabel(Text("Source: \(sourceLabel)"))
+    // MARK: - Three Core Dials (SLEEP / RECOVERY / STRAIN)
+
+    private func whoopRecoveryDialColor(_ score: Double?) -> Color {
+        guard let score else { return StrandPalette.textTertiary }
+        switch score {
+        case 67...:   return StrandPalette.recovery100
+        case 34..<67: return StrandPalette.recovery055
+        default:      return StrandPalette.recovery000
+        }
+    }
+
+    private var coreDialsRow: some View {
+        let strain = effortStrain(displayDay)
+        let recoveryPct = chargeDisplay.pct
+        return VStack(spacing: 10) {
+            HStack(alignment: .top, spacing: NoopMetrics.space3) {
+                NavigationLink(value: TabRoute.sleep) {
+                    WhoopScoreDial(
+                        label: String(localized: "SLEEP"),
+                        valueText: restScore.map { "\(Int($0.rounded()))%" } ?? Self.noValueDash,
+                        fraction: restScore.map { max(0, min(1, $0 / 100)) },
+                        tint: StrandPalette.restLine,
+                        animate: dataLoaded && !reduceMotion
+                    )
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                NavigationLink(value: TabRoute.health) {
+                    WhoopScoreDial(
+                        label: String(localized: "RECOVERY"),
+                        valueText: recoveryPct.map { "\(Int($0.rounded()))%" } ?? Self.noValueDash,
+                        fraction: recoveryPct.map { max(0, min(1, $0 / 100)) },
+                        tint: whoopRecoveryDialColor(recoveryPct),
+                        animate: dataLoaded && !reduceMotion
+                    )
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                NavigationLink(value: TabRoute.metric(HeroRingMetric.effort)) {
+                    WhoopScoreDial(
+                        label: String(localized: "Strain").uppercased(),
+                        valueText: effortText(strain),
+                        fraction: strain.map { max(0, min(1, $0 / 100)) },
+                        tint: StrandPalette.effortColor,
+                        animate: dataLoaded && !reduceMotion
+                    )
+                }
+                .buttonStyle(LiquidPressStyle())
+            }
+            .padding(.vertical, NoopMetrics.space2)
+
+            if let sourceLabel = heroSourceLabel {
+                SourceBadge("\(sourceLabel)", tint: StrandPalette.textSecondary)
+                    .accessibilityLabel(Text("Source: \(sourceLabel)"))
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    // MARK: - Day chronological card (sleep summary + workouts + quick actions)
+
+    private var myDaySection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHead(String(localized: "Day").uppercased(), trailing: dateLine)
+            card {
+                VStack(alignment: .leading, spacing: 0) {
+                    // Last night's sleep summary row.
+                    NavigationLink(value: TabRoute.sleep) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "moon.stars.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(StrandPalette.restLine)
+                                .frame(width: 34, height: 34)
+                                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(StrandPalette.surfaceInset))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Last night")
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                                Text(sleepText)
+                                    .font(StrandFont.caption)
+                                    .foregroundStyle(StrandPalette.textSecondary)
+                            }
+                            Spacer(minLength: 8)
+                            Text(restScore.map { "\(Int($0.rounded()))%" } ?? Self.noValueDash)
+                                .font(StrandFont.number(16))
+                                .foregroundStyle(StrandPalette.restLine)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(LiquidPressStyle())
+
+                    Rectangle().fill(StrandPalette.hairline).frame(height: 1)
+
+                    // Today's workouts/activities list.
+                    if workouts.isEmpty {
+                        NavigationLink(value: TabRoute.workouts) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "figure.run")
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(StrandPalette.textTertiary)
+                                    .frame(width: 34, height: 34)
+                                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(StrandPalette.surfaceInset))
+                                Text("No workouts yet")
+                                    .font(StrandFont.subhead)
+                                    .foregroundStyle(StrandPalette.textTertiary)
+                                Spacer(minLength: 8)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundStyle(StrandPalette.textTertiary)
+                            }
+                            .padding(.vertical, 10)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(LiquidPressStyle())
+                    } else {
+                        ForEach(workouts.indices, id: \.self) { idx in
+                            let w = workouts[idx]
+                            NavigationLink(value: TabRoute.workouts) {
+                                HStack(spacing: 12) {
+                                    SportIcon(workoutType: w.sport, size: 18, color: StrandPalette.effortColor)
+                                        .frame(width: 34, height: 34)
+                                        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(StrandPalette.surfaceInset))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(WorkoutSource.displaySport(w.sport))
+                                            .font(StrandFont.subhead.weight(.semibold))
+                                            .foregroundStyle(StrandPalette.textPrimary)
+                                        Text(workoutSub(w))
+                                            .font(StrandFont.caption)
+                                            .foregroundStyle(StrandPalette.textSecondary)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Text(effortText(w.strain))
+                                        .font(StrandFont.number(16))
+                                        .foregroundStyle(StrandPalette.effortColor)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(StrandPalette.textTertiary)
+                                }
+                                .padding(.vertical, 10)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(LiquidPressStyle())
+                            if idx < workouts.count - 1 {
+                                Rectangle().fill(StrandPalette.hairline).frame(height: 1)
+                                    .padding(.leading, 46)
+                            }
+                        }
+                    }
+
+                    Rectangle().fill(StrandPalette.hairline).frame(height: 1)
+
+                    // Inline quick-action pills wired to existing sheets/actions.
+                    HStack(spacing: NoopMetrics.space2) {
+                        Button { router.requestQuickActions() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(String(localized: "Add workout").uppercased())
+                                    .font(StrandFont.overlineScaled(10.5))
+                                    .tracking(1.0)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Capsule().fill(StrandPalette.surfaceInset))
+                            .overlay(Capsule().strokeBorder(StrandPalette.hairline, lineWidth: NoopMetrics.hairlineWidth))
+                        }
+                        .buttonStyle(LiquidPressStyle())
+
+                        Button { router.openJournal() } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "square.and.pencil")
+                                    .font(.system(size: 11, weight: .bold))
+                                Text(String(localized: "Log journal").uppercased())
+                                    .font(StrandFont.overlineScaled(10.5))
+                                    .tracking(1.0)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            .foregroundStyle(StrandPalette.textPrimary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .background(Capsule().fill(StrandPalette.surfaceInset))
+                            .overlay(Capsule().strokeBorder(StrandPalette.hairline, lineWidth: NoopMetrics.hairlineWidth))
+                        }
+                        .buttonStyle(LiquidPressStyle())
+                    }
+                    .padding(.top, 12)
+                }
+            }
+        }
+    }
+
+    // MARK: - Plan section (sleep bedtime summary + strain target pacing bar)
+
+    private var myPlanSection: some View {
+        let strain = effortStrain(displayDay)
+        let recoveryPct = chargeDisplay.pct
+        let optimalBand = CoupledView.optimalStrainRange(recovery: recoveryPct)
+        let weekday = Calendar.current.component(.weekday, from: Date())
+        let sleepPlan = SleepPlannerEngine.computePlan(
+            wakeMinuteOfDay: WindDownNudge.wakeMinutes(forWeekday: weekday),
+            goalMode: .peak,
+            baselineNeedMinutes: Double(WindDownNudge.sleepNeedMinutes),
+            dayEffort: strain ?? 0,
+            sleepDebtMin: 0,
+            napMinutes: 0
+        )
+
+        return VStack(alignment: .leading, spacing: 8) {
+            sectionHead(String(localized: "Targets").uppercased(), trailing: String(localized: "Optimal"))
+
+            // Sleep Planner / bedtime target summary.
+            Button { router.openAlarms() } label: {
+                card {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            HStack(spacing: 6) {
+                                Image(systemName: "bed.double.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(StrandPalette.restLine)
+                                Text("Tonight")
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                            Spacer()
+                            Text(SleepPlannerEngine.formatDuration(sleepPlan.targetSleepMinutes))
+                                .font(StrandFont.captionNumber)
+                                .foregroundStyle(StrandPalette.restLine)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+
+                        HStack(spacing: 0) {
+                            planTimeCell(label: String(localized: "Wind down"),
+                                         time: SleepPlannerEngine.formatClock(sleepPlan.windDownMin),
+                                         tint: StrandPalette.textSecondary)
+                            planTimeCell(label: String(localized: "Bedtime"),
+                                         time: SleepPlannerEngine.formatClock(sleepPlan.recommendedBedtimeMin),
+                                         tint: StrandPalette.restLine)
+                            planTimeCell(label: String(localized: "Wake"),
+                                         time: SleepPlannerEngine.formatClock(sleepPlan.recommendedWakeMin),
+                                         tint: StrandPalette.textPrimary)
+                        }
                     }
                 }
+            }
+            .buttonStyle(LiquidPressStyle())
+
+            // Daily strain target pacing bar (reuses CoupledView.optimalStrainRange, 0–21 axis).
+            NavigationLink(value: TabRoute.coupled) {
+                card {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            HStack(spacing: 6) {
+                                Image(systemName: "flame.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(StrandPalette.effortColor)
+                                Text("Strain target")
+                                    .font(StrandFont.subhead.weight(.semibold))
+                                    .foregroundStyle(StrandPalette.textPrimary)
+                            }
+                            Spacer()
+                            Text(CoupledView.optimalStrainRangeText(recovery: recoveryPct))
+                                .font(StrandFont.captionNumber)
+                                .foregroundStyle(StrandPalette.effortColor)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(StrandPalette.textTertiary)
+                        }
+
+                        GeometryReader { geo in
+                            let w = geo.size.width
+                            let currentFrac = strain.map { CGFloat(max(0, min(1, $0 / 100))) }
+                            ZStack(alignment: .leading) {
+                                Capsule()
+                                    .fill(StrandPalette.surfaceInset)
+                                    .frame(height: 8)
+                                if let band = optimalBand {
+                                    let lo = CGFloat(band.lowerBound) / 21.0
+                                    let hi = CGFloat(band.upperBound) / 21.0
+                                    Capsule()
+                                        .fill(StrandPalette.effortColor.opacity(0.32))
+                                        .frame(width: max(8, w * (hi - lo)), height: 8)
+                                        .offset(x: w * lo)
+                                }
+                                if let f = currentFrac {
+                                    Capsule()
+                                        .fill(StrandPalette.effortColor)
+                                        .frame(width: max(8, w * f), height: 8)
+                                    Circle()
+                                        .fill(StrandPalette.textPrimary)
+                                        .frame(width: 12, height: 12)
+                                        .overlay(Circle().strokeBorder(StrandPalette.effortColor, lineWidth: 2))
+                                        .offset(x: min(max(0, w * f - 6), max(0, w - 12)))
+                                }
+                            }
+                            .frame(height: 12)
+                        }
+                        .frame(height: 12)
+                    }
+                }
+            }
+            .buttonStyle(LiquidPressStyle())
         }
-        .padding(.vertical, NoopMetrics.space4)
-        .padding(.horizontal, NoopMetrics.space3)
-        .background(NoopPanelSurface(cornerRadius: 26, elevated: true, surfaceOpacity: cardOpacity))
+    }
+
+    private func planTimeCell(label: String, time: String, tint: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(StrandFont.caption)
+                .foregroundStyle(StrandPalette.textTertiary)
+            Text(verbatim: time)
+                .font(StrandFont.number(17))
+                .foregroundStyle(tint)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - My Dashboard section (DashboardCardPrefs + doorways + HostedCardPrefs)
+
+    private var myDashboardSection: some View {
+        let enabledCards = DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)
+            .filter { hydrationEnabled || $0 != .hydration }
+            .filter { coachEnabled || $0 != .coach }
+        return VStack(spacing: 8) {
+            HStack(spacing: 12) {
+                Text(String(localized: "My Dashboard").uppercased())
+                    .font(StrandFont.overline)
+                    .tracking(1.6)
+                    .foregroundStyle(StrandPalette.textTertiary)
+                Spacer()
+                Button { customizationDestination = .today } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(StrandPalette.textSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Customize Today")
+
+                Button { customizationDestination = .yourCards } label: {
+                    Text(String(localized: "Edit").uppercased())
+                        .font(StrandFont.overlineScaled(11))
+                        .tracking(1.0)
+                        .foregroundStyle(StrandPalette.accent)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 2)
+            .padding(.top, 4)
+
+            ForEach(enabledCards) { card in
+                liquidCard(for: card)
+            }
+
+            // Always-visible doorways to Stress Monitor and Health Monitor.
+            HStack(spacing: NoopMetrics.gap) {
+                NavigationLink(value: TabRoute.stress) {
+                    doorwayCard(
+                        title: String(localized: "Stress monitor"),
+                        icon: "bolt.heart.fill",
+                        tint: StrandPalette.stressColor,
+                        value: stressText
+                    )
+                }
+                .buttonStyle(LiquidPressStyle())
+
+                NavigationLink(value: TabRoute.health) {
+                    doorwayCard(
+                        title: String(localized: "Health Monitor"),
+                        icon: "heart.text.square.fill",
+                        tint: StrandPalette.chargeColor,
+                        value: ""
+                    )
+                }
+                .buttonStyle(LiquidPressStyle())
+            }
+
+            if selectedDayOffset == 0 {
+                hostedCardsSection
+            }
+        }
+    }
+
+    private func doorwayCard(title: String, icon: String, tint: Color, value: String) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(StrandPalette.surfaceInset))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(StrandFont.caption.weight(.semibold))
+                    .foregroundStyle(StrandPalette.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if !value.isEmpty {
+                    Text(verbatim: value)
+                        .font(StrandFont.captionNumber)
+                        .foregroundStyle(StrandPalette.textSecondary)
+                }
+            }
+            Spacer(minLength: 2)
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(StrandPalette.textTertiary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(NoopPanelSurface(tint: tint, cornerRadius: 16, surfaceOpacity: cardOpacity))
     }
 
     // MARK: - Heart rate
@@ -759,40 +1059,6 @@ struct LiquidTodayView: View {
                     Color.clear.preference(key: LiquidHeartRateCardFrameKey.self,
                                            value: geometry.frame(in: .named(Self.daySwipeSpace)))
                 }
-            }
-        }
-    }
-
-    // MARK: - Your cards
-
-    private var yourCardsSection: some View {
-        VStack(spacing: 8) {
-            HStack {
-                Text("YOUR CARDS").font(StrandFont.overline).tracking(1.6)
-                    .foregroundStyle(StrandPalette.textTertiary)
-                Spacer()
-                Button { customizationDestination = .yourCards } label: {
-                    // #492 item 4 parity: unify the Your Cards / Key Metrics edit affordance to "EDIT" across
-                    // platforms (Android #563). Reuse the localized "Edit" key, uppercased at display, so this
-                    // stays translated (BEARBEITEN / MODIFIER / …) without a new literal.
-                    Text(String(localized: "Edit").uppercased()).font(StrandFont.overlineScaled(11)).tracking(1.0)
-                        .foregroundStyle(StrandPalette.accent)
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.horizontal, 2)
-            .padding(.top, 4)
-
-            // Data-driven off the SAME @AppStorage the CUSTOMISE editor writes, so add / remove /
-            // reorder in Customise reflects on the home screen live. The hydration filter mirrors classic
-            // TodayView's `enabledDashboardCards` and Android's `it != HYDRATION || hydrationEnabled`.
-            ForEach(DashboardCardPrefs.decodeEnabled(dashboardCardsRaw)
-                        .filter { hydrationEnabled || $0 != .hydration }
-                        // Coach off means the AI is off, so the launcher card goes with the tab: leaving it
-                        // on Today would offer a feature the wearer has just switched off. Same gate shape
-                        // as hydration, so a card they had added keeps its place and returns on re-enable.
-                        .filter { coachEnabled || $0 != .coach }) { card in
-                liquidCard(for: card)
             }
         }
     }
@@ -1536,44 +1802,6 @@ struct LiquidTodayView: View {
         }
     }
 
-    // MARK: - Last workouts
-
-    private var lastWorkoutsSection: some View {
-        VStack(spacing: 8) {
-            sectionHead("LAST WORKOUTS", trailing: "\(workouts.count) total")
-            if let w = workouts.first {
-                NavigationLink(value: TabRoute.workouts) { workoutCard(w) }
-                    .buttonStyle(LiquidPressStyle())
-            } else {
-                card {
-                    Text("No workouts yet")
-                        .font(StrandFont.subhead)
-                        .foregroundStyle(StrandPalette.textTertiary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-        }
-    }
-
-    private func workoutCard(_ w: WorkoutRow) -> some View {
-        card {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(WorkoutSource.displaySport(w.sport)).font(StrandFont.number(15))
-                            .foregroundStyle(StrandPalette.textPrimary)
-                        Text(workoutSub(w)).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
-                    }
-                    Spacer()
-                    (Text(effortText(w.strain)).font(StrandFont.number(15))
-                        + Text(" EFFORT").font(StrandFont.overlineScaled(9)))
-                        .foregroundStyle(StrandPalette.textPrimary)
-                }
-                LiquidTube(frac: (w.strain ?? 0) / 100, tint: StrandPalette.effortColor, height: 12, animated: false)
-            }
-        }
-    }
-
     // MARK: - Data sources
 
     private var dataSourcesSection: some View {
@@ -2014,11 +2242,6 @@ struct LiquidTodayView: View {
     private var caloriesDetailKey: String { caloriesDetailMetric?.key ?? "energy_kcal" }
     private var caloriesDetailSource: String { caloriesDetailMetric?.source ?? "my-whoop" }
 
-    private var liveHour: Double {
-        let c = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        return Double(c.hour ?? 0) + Double(c.minute ?? 0) / 60
-    }
-
     // MARK: - Formatting
 
     private func frac(_ v: Double?) -> Double? { v.map { max(0, min(1, $0 / 100)) } }
@@ -2161,147 +2384,60 @@ private struct PullOffsetKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
 }
 
-// MARK: - NOOP wordmark (centred, with a tap easter egg)
+// MARK: - Core score dial (pure SwiftUI Circle().trim over StrandPalette tokens)
 
-/// The subtle NOOP wordmark. Built as a row of letters (not `Text(...).tracking()`, which adds a
-/// trailing gap after the last glyph and pushes the word off-centre), so it sits DEAD centre. Tap it
-/// for a little easter egg: it plays one of several random one-shot animations — wiggle, shake, flip,
-/// spin, bounce, or a jelly squash — with a light haptic.
-private struct LiquidWordmark: View {
-    @State private var rot = 0.0      // z-rotation (wiggle / spin)
-    @State private var scaleX = 1.0   // horizontal scale (jelly squash)
-    @State private var scaleY = 1.0   // vertical scale (bounce / jelly)
-    @State private var dx = 0.0       // horizontal offset (shake)
-    @State private var flip = 0.0     // y-axis 3D flip
-    @State private var token = 0      // drives the tap haptic
-
-    var body: some View {
-        HStack(spacing: 14) {
-            ForEach(Array("NOOP".enumerated()), id: \.offset) { _, ch in
-                Text(String(ch))
-                    .font(StrandFont.rounded(16, weight: .bold))
-                    .foregroundStyle(StrandPalette.textTertiary)
-            }
-        }
-        .shadow(color: .black.opacity(0.25), radius: 6, y: 1)
-        .rotationEffect(.degrees(rot))
-        .scaleEffect(x: scaleX, y: scaleY)
-        .offset(x: dx)
-        .rotation3DEffect(.degrees(flip), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
-        .contentShape(Rectangle())
-        .onTapGesture { playRandomEgg() }
-        .liquidTapHaptic(trigger: token)
-        .frame(maxWidth: .infinity)
-        .accessibilityHidden(true)
-    }
-
-    /// The easter egg: one of several one-shot animations at random. The oscillating ones (wiggle/shake/
-    /// squash) kick the value to an extreme then let an under-damped spring settle it back through zero,
-    /// which reads as a natural wobble without hand-authored keyframes.
-    private func playRandomEgg() {
-        token &+= 1
-        switch Int.random(in: 0..<6) {
-        case 0: // wiggle
-            rot = -14
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.28)) { rot = 0 }
-        case 1: // shake
-            dx = -12
-            withAnimation(.spring(response: 0.45, dampingFraction: 0.26)) { dx = 0 }
-        case 2: // flip
-            withAnimation(.easeInOut(duration: 0.6)) { flip += 360 }
-        case 3: // spin
-            withAnimation(.easeInOut(duration: 0.55)) { rot += 360 }
-        case 4: // bounce
-            scaleX = 1.28; scaleY = 1.28
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.42)) { scaleX = 1; scaleY = 1 }
-        default: // jelly (squash + stretch)
-            scaleX = 1.35; scaleY = 0.7
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.3)) { scaleX = 1; scaleY = 1 }
-        }
-    }
-}
-
-// MARK: - Hero score cell (count-up number over a filling vessel, tap-to-splash)
-
-/// One of the three hero scores (Charge / Effort / Rest). The vessel fills from empty and the number
-/// COUNTS UP to the value when data lands; tapping the gauge itself splashes (the number is
-/// hit-transparent so the tap reaches the vessel). The label row taps through to the scoring guide.
-private struct HeroScoreCell: View {
-    static let vesselDiameter: CGFloat = 96
+/// Circular dial for the 3-up Home hero (Sleep / Recovery / Strain). Uses standard SwiftUI
+/// `Circle().trim(...)` on a thin `StrandPalette.surfaceRaised` track so it renders crisp
+/// against pure-black dark mode with zero new design-system types.
+private struct WhoopScoreDial: View {
+    static let diameter: CGFloat = 94
+    static let lineWidth: CGFloat = 7
 
     let label: String
-    let score: Double?            // on whatever scale the caller passes (nil = no data yet)
+    let valueText: String
+    let fraction: Double?
     let tint: Color
-    let animated: Bool
-    let onGuide: () -> Void
-    // The scale `score` is already expressed on — 100 for Charge/Rest, or the user's chosen Effort scale
-    // max (100 or 21, #45) — so the vessel fill matches the displayed number.
-    var maxValue: Double = 100
-    // Decimal places for the displayed number. 0 keeps the whole-number scores; the WHOOP 0–21 Effort
-    // scale passes 1 to match the app-wide one-decimal `effortDisplay` convention (#45).
-    var decimals: Int = 0
-    /// Where the GAUGE taps through to, or nil to keep the ring inert (#1995).
-    ///
-    /// Same `TabRoute.metric(key)` the Recovery Vitals rows use, so a ring and the Key-Metrics tile for
-    /// the same score land on the identical dossier rather than diverging. The LABEL keeps its own job:
-    /// it opens the scoring guide, which is this screen's only route to that explainer.
-    var detailRoute: TabRoute? = nil
+    let animate: Bool
 
-    /// The gauge, linked when there is somewhere to go.
-    ///
-    /// Built here rather than inline so the linked and plain forms stay in one place and the body reads
-    /// as three stacked elements rather than a branch.
-    @ViewBuilder
-    private var gaugeView: some View {
-        let gauge = LiquidScoreGauge(
-            score: score,
-            tint: tint,
-            diameter: Self.vesselDiameter,
-            animated: animated,
-            maxValue: maxValue,
-            decimals: decimals,
-            tapPassesThrough: detailRoute != nil
-        )
-        if let detailRoute {
-            NavigationLink(value: detailRoute) { gauge }
-                .buttonStyle(LiquidPressStyle())
-                // The ring is what shows the NUMBER, so its spoken label carries the number too. Without
-                // this a VoiceOver user hears only the metric name on the element displaying the value,
-                // while the label below it reads the score, which is backwards.
-                .accessibilityLabel(Text("\(label), \(spokenScore)"))
-                .accessibilityHint(Text("Opens the trend and readings"))
-        } else {
-            gauge
-        }
-    }
-
-    /// The score as VoiceOver should say it, matching the label row's own phrasing.
-    private var spokenScore: String {
-        guard let score else { return String(localized: "no data yet") }
-        return decimals > 0
-            ? String(format: "%.\(decimals)f", locale: AppLanguage.activeLocale, score)
-            : String(Int(score.rounded()))
+    private var clampedFraction: Double {
+        guard let fraction else { return 0 }
+        return max(0, min(1, fraction))
     }
 
     var body: some View {
-        VStack(spacing: 7) {
-            gaugeView
-            Button(action: onGuide) {
-                HStack(spacing: 3) {
-                    // #74: one line, shrink-to-fit rather than wrap under large Dynamic Type (mirrors the
-                    // score number above) so CHARGE/EFFORT/REST never grow the hero card to two lines.
-                    Text(label.uppercased()).font(StrandFont.overline).tracking(1.6)
-                        .lineLimit(1).minimumScaleFactor(0.7)
-                    Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).opacity(0.6)
+        VStack(spacing: 8) {
+            ZStack {
+                Circle()
+                    .stroke(StrandPalette.surfaceRaised, lineWidth: Self.lineWidth)
+                if fraction != nil && clampedFraction > 0 {
+                    Circle()
+                        .trim(from: 0, to: clampedFraction)
+                        .stroke(
+                            tint,
+                            style: StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                        .animation(animate ? .easeOut(duration: 0.6) : nil, value: clampedFraction)
                 }
-                // Theme-aware hero label (#1160): normal text token — readable on Dark and Light
-                // panel surfaces alike (was onDark* when the hero fill was pinned dark).
-                .foregroundStyle(StrandPalette.textSecondary)
+                Text(verbatim: valueText)
+                    .font(StrandFont.rounded(22, weight: .bold))
+                    .foregroundStyle(fraction != nil ? StrandPalette.textPrimary : StrandPalette.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .padding(.horizontal, 10)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text("\(label), \(spokenScore). See how it is scored."))
+            .frame(width: Self.diameter, height: Self.diameter)
+
+            Text(verbatim: label)
+                .font(StrandFont.overlineScaled(10.5))
+                .tracking(1.4)
+                .foregroundStyle(StrandPalette.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text("\(label), \(valueText)"))
     }
 }
 
@@ -2398,41 +2534,6 @@ private extension View {
     /// Drive `debounced` from the raw sync signal through the shared debounce above.
     func debouncedSyncSignal(_ raw: Bool, into debounced: Binding<Bool>) -> some View {
         modifier(DebouncedSyncSignal(raw: raw, debounced: debounced))
-    }
-}
-
-/// Carries the trailing header cluster's measured width out to the day title's fade mask, so the reserve
-/// is whatever the controls actually occupy — including the sync capsule mid-expansion.
-private struct HeaderControlsWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
-
-/// Gap between the round Today-header controls. iOS tightens it so the sync capsule has room to expand
-/// on a phone-width header without crowding the day title; macOS has the window width to spare, so it
-/// opens the cluster up instead of paying for space it does not need.
-#if os(iOS)
-private let headerClusterSpacing = NoopMetrics.space1
-#else
-private let headerClusterSpacing = NoopMetrics.space3
-#endif
-
-private struct LiquidAddButton: View {
-    @EnvironmentObject var router: NavRouter
-    var body: some View {
-        Button { router.requestQuickActions() } label: {
-            Image(systemName: "plus")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(StrandPalette.textPrimary)
-                .frame(
-                    width: NoopMetrics.compactControlSize,
-                    height: NoopMetrics.compactControlSize
-                )
-        }
-        .nativeLiquidGlassHeaderButton()
-        .accessibilityLabel("Quick actions")
     }
 }
 
@@ -3029,27 +3130,6 @@ private struct LiquidBatteryButton: View {
 }
 
 private extension View {
-    /// The edge-to-edge photo is overlaid after the native button style so it can fill the face. Finish
-    /// the composed control with interactive system glass as the topmost visual layer; otherwise the
-    /// opaque photo would conceal the button style's refraction and highlight. macOS keeps the photo
-    /// as-is (Liquid Glass is iOS-only).
-    @ViewBuilder
-    func nativeLiquidGlassPhotoFinish() -> some View {
-        self.nativeLiquidGlassCircleFinish()
-    }
-
-    /// Platform-owned Home-header button chrome. iOS 26 supplies the interactive Liquid Glass button
-    /// material; macOS and older iOS keep the same circular geometry with a native system material.
-    @ViewBuilder
-    func nativeLiquidGlassHeaderButton() -> some View {
-        self.nativeLiquidGlassButtonChrome(controlSize: .small) {
-            self
-                .buttonStyle(LiquidPressStyle())
-                .background(.ultraThinMaterial, in: Circle())
-                .overlay(Circle().strokeBorder(.white.opacity(0.16), lineWidth: 0.8))
-        }
-    }
-
     /// Exact-bounds glass for the charge-to-sync morph. The same Capsule stretches only while its label
     /// expands. Not `nativeLiquidGlassButtonChrome(capsule:)`: `.buttonBorderShape(.capsule)` applies the
     /// system's capsule metrics, which pad wider than tall and render the compact 36-point state as a
