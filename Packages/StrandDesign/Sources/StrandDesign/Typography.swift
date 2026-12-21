@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreText
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -7,9 +8,9 @@ import AppKit
 
 // MARK: - Strand Typography (§9.2)
 //
-// Clean geometric system sans (`.default`) for UI copy, with condensed tabular numerals for
-// WHOOP's athletic DIN-like display numbers. Named text styles retain Dynamic Type scaling, and
-// SF Mono remains reserved for logs.
+// Outfit (bundled, SIL OFL) for UI copy and numerals: a modern geometric sans with
+// tabular figures for live values. Named text styles retain Dynamic Type scaling via
+// Font.custom(relativeTo:), and SF Mono remains reserved for logs.
 //
 // All numeric styles use `.monospacedDigit()` so live values don't reflow.
 
@@ -17,22 +18,52 @@ public enum StrandFont {
 
     // MARK: Family
 
-    private static func condensedNumeric(_ size: CGFloat, weight: Font.Weight) -> Font {
-        let base = Font.system(size: size, weight: weight, design: .default)
-        if #available(iOS 16.0, macOS 13.0, watchOS 9.0, *) {
-            return base.width(.condensed).monospacedDigit()
-        } else {
-            return base.monospacedDigit()
+    /// Register the bundled Outfit faces once. Falls back silently to the system sans
+    /// if registration fails, so text always renders.
+    private static let registerOutfit: Void = {
+        for weight in [400, 500, 600, 700] {
+            guard let url = Bundle.module.url(forResource: "Outfit-\(weight)", withExtension: "ttf", subdirectory: "Fonts")
+                    ?? Bundle.module.url(forResource: "Outfit-\(weight)", withExtension: "ttf") else { continue }
+            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }
+    }()
+
+    private static func outfitName(_ weight: Font.Weight) -> String {
+        if weight == .bold || weight == .heavy || weight == .black { return "Outfit-Bold" }
+        if weight == .semibold { return "Outfit-SemiBold" }
+        if weight == .medium { return "Outfit-Medium" }
+        return "Outfit-Regular"
+    }
+
+    private static func outfit(_ size: CGFloat, weight: Font.Weight) -> Font {
+        _ = registerOutfit
+        return Font.custom(outfitName(weight), size: size).monospacedDigit()
+    }
+
+    private static func outfit(_ style: Font.TextStyle, weight: Font.Weight, size: CGFloat) -> Font {
+        _ = registerOutfit
+        return Font.custom(outfitName(weight), size: size, relativeTo: style).monospacedDigit()
+    }
+
+    private static func condensedNumeric(_ size: CGFloat, weight: Font.Weight) -> Font {
+        outfit(size, weight: weight)
     }
 
     private static func condensedNumeric(_ style: Font.TextStyle, weight: Font.Weight) -> Font {
-        let base = Font.system(style, design: .default, weight: weight)
-        if #available(iOS 16.0, macOS 13.0, watchOS 9.0, *) {
-            return base.width(.condensed).monospacedDigit()
-        } else {
-            return base.monospacedDigit()
+        let size: CGFloat = switch style {
+        case .largeTitle: 34
+        case .title: 28
+        case .title2: 22
+        case .title3: 20
+        case .headline, .body: 17
+        case .callout: 16
+        case .subheadline: 15
+        case .footnote: 13
+        case .caption: 12
+        case .caption2: 11
+        @unknown default: 17
         }
+        return outfit(style, weight: weight, size: size)
     }
 
     // MARK: Scale (§9.2)
@@ -56,25 +87,25 @@ public enum StrandFont {
     }
 
     /// Title1 28 / Bold. Scales with Dynamic Type.
-    public static let title1 = Font.system(.title, design: .default, weight: .bold)
+    public static let title1 = outfit(.title, weight: .bold, size: 28)
 
     /// Title2 22 / Semibold. Scales with Dynamic Type.
-    public static let title2 = Font.system(.title2, design: .default, weight: .semibold)
+    public static let title2 = outfit(.title2, weight: .semibold, size: 22)
 
     /// Headline 17 / Semibold. Scales with Dynamic Type.
-    public static let headline = Font.system(.headline, design: .default, weight: .semibold)
+    public static let headline = outfit(.headline, weight: .semibold, size: 17)
 
     /// Body 15 / Regular. Scales with Dynamic Type.
-    public static let body = Font.system(.body, design: .default, weight: .regular)
+    public static let body = outfit(.body, weight: .regular, size: 17)
 
     /// Subhead 13. Scales with Dynamic Type.
-    public static let subhead = Font.system(.subheadline, design: .default, weight: .regular)
+    public static let subhead = outfit(.subheadline, weight: .regular, size: 15)
 
     /// Caption 12. Scales with Dynamic Type.
-    public static let caption = Font.system(.caption, design: .default, weight: .regular)
+    public static let caption = outfit(.caption, weight: .regular, size: 12)
 
     /// Footnote 11. Scales with Dynamic Type.
-    public static let footnote = Font.system(.footnote, design: .default, weight: .regular)
+    public static let footnote = outfit(.footnote, weight: .regular, size: 13)
 
     /// Overline 11 / Bold, +1.4 tracking (apply `.tracking(1.4)` at use site;
     /// `strandOverline()` does it for you). Sparing ALL-CAPS labels. Scales with Dynamic Type.
@@ -82,19 +113,19 @@ public enum StrandFont {
     /// Also the face for compact status copy in constrained chrome (the Today header's sync capsule),
     /// used there WITHOUT the tracking — that is sentence case, not an overline, and the letter-spacing
     /// is what makes an overline read as one.
-    public static let overline = Font.system(.caption2, design: .default, weight: .bold)
+    public static let overline = outfit(.caption2, weight: .semibold, size: 11)
 
     /// `overline` at a custom point size — same geometric system face, weight and Dynamic-Type scaling
     /// (relativeTo `.caption2`), just smaller. Passing 11 returns `overline` size. Lets a caller
     /// shrink an ALL-CAPS label to fit a small container without losing accessibility text-scaling.
     public static func overlineScaled(_ size: CGFloat) -> Font {
         #if canImport(UIKit)
-        let base = UIFont.systemFont(ofSize: size, weight: .bold)
+        let base = UIFont(name: "Outfit-SemiBold", size: size) ?? UIFont.systemFont(ofSize: size, weight: .semibold)
         return Font(UIFontMetrics(forTextStyle: .caption2).scaledFont(for: base))
         #elseif canImport(AppKit)
-        return Font(NSFont.systemFont(ofSize: size, weight: .bold))
+        return Font(NSFont(name: "Outfit-SemiBold", size: size) ?? NSFont.systemFont(ofSize: size, weight: .semibold))
         #else
-        return Font.system(size: size, weight: .bold, design: .default)
+        return outfit(size, weight: .semibold)
         #endif
     }
 
@@ -122,17 +153,16 @@ public enum StrandFont {
     }
 
     /// The recommended tracking for overline text (bold ALL-CAPS section headers).
-    public static let overlineTracking: CGFloat = 1.4
+    public static let overlineTracking: CGFloat = 0.2
 }
 
 // MARK: - Text helpers
 
 public extension Text {
-    /// Style as an overline label: ALL-CAPS, bold, +1.4 tracking, tertiary text.
+    /// Style as a section label: sentence case, semibold, quiet tracking, secondary text.
     func strandOverline() -> some View {
         self.font(StrandFont.overline)
             .tracking(StrandFont.overlineTracking)
-            .textCase(.uppercase)
             .foregroundStyle(StrandPalette.textSecondary)
     }
 }

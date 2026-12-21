@@ -97,7 +97,7 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
     /// The custom colour's hex, kept separate so switching away from `.custom` and back keeps the choice.
     public static let customHexKey = "accent.customHex"
     /// Seeds the custom picker (mint) so a fresh `.custom` selection is not black.
-    public static let defaultCustomHex = "#149A78"
+    public static let defaultCustomHex = "#176643"
 
     public var label: String {
         switch self {
@@ -107,7 +107,7 @@ public enum AccentColor: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    public static func resolve(_ raw: String) -> AccentColor { AccentColor(rawValue: raw) ?? .whoopBlue }
+    public static func resolve(_ raw: String) -> AccentColor { AccentColor(rawValue: raw) ?? .mint }
 
     /// The chrome accent. `.custom` resolves the stored hex at read time.
     public var accent: Color {
@@ -198,7 +198,7 @@ public enum ThemePreset: String, CaseIterable, Identifiable, Sendable {
 
     public var recipe: Recipe? {
         switch self {
-        case .mint:     return Recipe(accent: .mint,      chart: .titanium, backdrop: true,  cardOpacity: 100)
+        case .mint:     return Recipe(accent: .mint,      chart: .titanium, backdrop: false, cardOpacity: 100)
         case .ocean:    return Recipe(accent: .whoopBlue, chart: .titanium, backdrop: true,  cardOpacity: 100)
         case .classic:  return Recipe(accent: .whoopBlue, chart: .classic,  backdrop: true,  cardOpacity: 100)
         case .midnight: return Recipe(accent: .mint,      chart: .titanium, backdrop: false, cardOpacity: 100)

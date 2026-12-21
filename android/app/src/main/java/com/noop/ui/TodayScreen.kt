@@ -3251,7 +3251,7 @@ private fun HeroRingColumn(
             // the complete fixed score-column width prevents longer translations (for example ERHOLUNG)
             // from pushing the third column right or being clipped at the screen edge.
             AutoSizeValue(
-                text = domainLabel.uppercase(),
+                text = domainLabel,
                 style = NoopType.overline,
                 color = Palette.textSecondary,
                 modifier = Modifier
@@ -3451,7 +3451,7 @@ private fun SynthesisHeroCard(
             val todayRecovery = day?.recovery
             StatePill(
                 title = if (todayRecovery != null) uiString(R.string.today_score_solid)
-                else uiString(R.string.score_state_title_calibrating).uppercase(),
+                else uiString(R.string.score_state_title_calibrating),
                 tone = if (todayRecovery != null) StrandTone.Accent else StrandTone.Neutral,
             )
         }
@@ -3585,7 +3585,7 @@ private fun ReadinessHeroPill(word: String, level: ReadinessEngine.Level, onTap:
             .semantics { contentDescription = uiString(R.string.l10n_today_screen_readiness_word_749b3330, word) },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(word.uppercase(), style = NoopType.overline, color = tone)
+        Text(word, style = NoopType.overline, color = tone)
     }
 }
 
@@ -4609,7 +4609,7 @@ private fun DashboardCardRow(
         ) {
             // iOS: overline 11 / +1.0 tracking, textPrimary.
             Text(
-                uiString(card.titleRes).uppercase(),
+                uiString(card.titleRes),
                 style = NoopType.overline.copy(fontSize = 11.sp, letterSpacing = 1.0.sp),
                 color = Palette.textPrimary,
                 maxLines = 1,
@@ -6332,7 +6332,7 @@ private fun LiquidKeyTile(
                 modifier = Modifier.size(12.dp),
             )
             Text(
-                data.label.uppercase(),
+                data.label,
                 style = NoopType.overline.copy(fontSize = 9.sp, letterSpacing = 1.2.sp),
                 color = Palette.textTertiary,
                 maxLines = 1,

@@ -7,26 +7,26 @@ import SwiftUI
 // bindings, while cards, gauges, typography, and chrome share one maintainable source of truth.
 
 public enum NoopVisualStyle {
-    // WHOOP-inspired stealth dark surfaces; light mode stays crisp and neutral.
-    public static let canvas = Color(light: "#F3F4F6", dark: "#000000")
-    public static let surface = Color(light: "#FFFFFF", dark: "#16181C")
-    public static let surfaceTop = Color(light: "#FFFFFF", dark: "#1C1C1E")
-    public static let surfaceBottom = Color(light: "#F4F5F7", dark: "#14161A")
-    public static let inset = Color(light: "#E8E9ED", dark: "#121417")
+    // Graphite & Outfit (V1): quiet graphite light surfaces; ink dark is the dark-mode counterpart.
+    public static let canvas = Color(light: "#F4F5F6", dark: "#121519")
+    public static let surface = Color(light: "#FFFFFF", dark: "#1A1E24")
+    public static let surfaceTop = Color(light: "#FFFFFF", dark: "#22272F")
+    public static let surfaceBottom = Color(light: "#EBEDF0", dark: "#161A20")
+    public static let inset = Color(light: "#EBEDF0", dark: "#22272F")
 
-    public static let border = Color(light: "#D8DAE0", dark: "#26282E")
-    public static let borderHighlight = Color(light: "#FFFFFF", dark: "#343740")
-    public static let divider = Color(light: "#E4E5E9", dark: "#23252B")
+    public static let border = Color(light: "#DFE2E6", dark: "#2C323B")
+    public static let borderHighlight = Color(light: "#FFFFFF", dark: "#3A414D")
+    public static let divider = Color(light: "#E6E8EB", dark: "#262C35")
 
-    public static let primaryText = Color(light: "#17181C", dark: "#FFFFFF")
-    public static let secondaryText = Color(light: "#555861", dark: "#A0A6B1")
-    public static let tertiaryText = Color(light: "#7D808A", dark: "#6E7480")
+    public static let primaryText = Color(light: "#17191C", dark: "#EDF0F3")
+    public static let secondaryText = Color(light: "#434850", dark: "#969EA9")
+    public static let tertiaryText = Color(light: "#6B7280", dark: "#7C8590")
 
-    public static let mint = Color(light: "#149A78", dark: "#69DDB8")
-    public static let mintDeep = Color(light: "#0D765C", dark: "#13A982")
-    public static let mintGlow = Color(light: "#38C99E", dark: "#54E6BD")
+    public static let mint = Color(light: "#176643", dark: "#3CD49A")
+    public static let mintDeep = Color(light: "#14532D", dark: "#1B3B31")
+    public static let mintGlow = Color(light: "#2E7D52", dark: "#5FE3B0")
 
-    public static let cardRadius: CGFloat = 14
+    public static let cardRadius: CGFloat = 16
     public static let compactRadius: CGFloat = 12
     public static let pillRadius: CGFloat = 999
     public static let pagePadding: CGFloat = 16

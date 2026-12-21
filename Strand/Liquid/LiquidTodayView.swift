@@ -532,7 +532,7 @@ struct LiquidTodayView: View {
                 .accessibilityLabel("Previous day")
 
                 Button { showDayPicker = true } label: {
-                    Text(dayTitle.uppercased())
+                    Text(dayTitle)
                         .font(StrandFont.overlineScaled(11.5))
                         .tracking(1.2)
                         .foregroundStyle(StrandPalette.textPrimary)
@@ -655,7 +655,7 @@ struct LiquidTodayView: View {
 
                 NavigationLink(value: TabRoute.metric(HeroRingMetric.effort)) {
                     WhoopScoreDial(
-                        label: String(localized: "Strain").uppercased(),
+                        label: String(localized: "Strain"),
                         valueText: effortText(strain),
                         fraction: strain.map { max(0, min(1, $0 / 100)) },
                         tint: StrandPalette.effortColor,
@@ -678,7 +678,7 @@ struct LiquidTodayView: View {
 
     private var myDaySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            sectionHead(String(localized: "Day").uppercased(), trailing: dateLine)
+            sectionHead(String(localized: "Day"), trailing: dateLine)
             card {
                 VStack(alignment: .leading, spacing: 0) {
                     // Last night's sleep summary row.
@@ -776,9 +776,9 @@ struct LiquidTodayView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "plus")
                                     .font(.system(size: 11, weight: .bold))
-                                Text(String(localized: "Add workout").uppercased())
+                                Text(String(localized: "Add workout"))
                                     .font(StrandFont.overlineScaled(10.5))
-                                    .tracking(1.0)
+                                    .tracking(StrandFont.overlineTracking)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
@@ -794,9 +794,9 @@ struct LiquidTodayView: View {
                             HStack(spacing: 6) {
                                 Image(systemName: "square.and.pencil")
                                     .font(.system(size: 11, weight: .bold))
-                                Text(String(localized: "Log journal").uppercased())
+                                Text(String(localized: "Log journal"))
                                     .font(StrandFont.overlineScaled(10.5))
-                                    .tracking(1.0)
+                                    .tracking(StrandFont.overlineTracking)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.75)
                             }
@@ -831,7 +831,7 @@ struct LiquidTodayView: View {
         )
 
         return VStack(alignment: .leading, spacing: 8) {
-            sectionHead(String(localized: "Targets").uppercased(), trailing: String(localized: "Optimal"))
+            sectionHead(String(localized: "Targets"), trailing: String(localized: "Optimal"))
 
             // Sleep Planner / bedtime target summary.
             Button { router.openAlarms() } label: {
@@ -949,7 +949,7 @@ struct LiquidTodayView: View {
             .filter { coachEnabled || $0 != .coach }
         return VStack(spacing: 8) {
             HStack(spacing: 12) {
-                Text(String(localized: "My Dashboard").uppercased())
+                Text(String(localized: "My Dashboard"))
                     .font(StrandFont.overline)
                     .tracking(1.6)
                     .foregroundStyle(StrandPalette.textTertiary)
@@ -963,9 +963,9 @@ struct LiquidTodayView: View {
                 .accessibilityLabel("Customize Today")
 
                 Button { customizationDestination = .yourCards } label: {
-                    Text(String(localized: "Edit").uppercased())
+                    Text(String(localized: "Edit"))
                         .font(StrandFont.overlineScaled(11))
-                        .tracking(1.0)
+                        .tracking(StrandFont.overlineTracking)
                         .foregroundStyle(StrandPalette.accent)
                 }
                 .buttonStyle(.plain)
@@ -1400,7 +1400,7 @@ struct LiquidTodayView: View {
                 LiquidVessel(value: frac, tint: tint, animated: false, tapPassesThrough: true)
                     .frame(width: 30, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title.uppercased()).font(StrandFont.overlineScaled(11)).tracking(1.0)
+                    Text(title).font(StrandFont.overlineScaled(11)).tracking(StrandFont.overlineTracking)
                         .foregroundStyle(StrandPalette.textPrimary)
                     Text(sub).font(StrandFont.caption).foregroundStyle(StrandPalette.textTertiary)
                 }
@@ -1617,9 +1617,9 @@ struct LiquidTodayView: View {
                 sectionHead("KEY METRICS", trailing: keyMetricsDetailed ? trendWindowLabel : nil)
                 // #430 parity: the SAME editor the classic grid uses — selection + order + Detailed tiles.
                 Button { customizationDestination = .keyMetrics } label: {
-                    Text(String(localized: "Edit").uppercased())
+                    Text(String(localized: "Edit"))
                         .font(StrandFont.overlineScaled(11))
-                        .tracking(1.0)
+                        .tracking(StrandFont.overlineTracking)
                         .foregroundStyle(StrandPalette.accent)
                 }
                 .buttonStyle(.plain)
@@ -1742,9 +1742,9 @@ struct LiquidTodayView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(tint.opacity(0.72))
                     .frame(width: 14)
-                Text(label.uppercased())
+                Text(label)
                     .font(StrandFont.overlineScaled(10))
-                    .tracking(1.0)
+                    .tracking(StrandFont.overlineTracking)
                     .foregroundStyle(StrandPalette.textTertiary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)

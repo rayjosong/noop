@@ -23,7 +23,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import com.noop.R
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -467,7 +469,12 @@ object Metrics {
 object NoopType {
     // Helvetica Neue family — falls back to the platform grotesque (SansSerif) when
     // no res/font/helvetica_neue asset is bundled, per the v3 type spec.
-    private val sans = FontFamily.SansSerif
+    private val sans = FontFamily(
+        Font(R.font.outfit_400, FontWeight.Normal),
+        Font(R.font.outfit_500, FontWeight.Medium),
+        Font(R.font.outfit_600, FontWeight.SemiBold),
+        Font(R.font.outfit_700, FontWeight.Bold),
+    )
     private val monoFamily = FontFamily.Monospace
 
     /** Display 64–80 / Bold — the recovery ring number. Tight tracking (≈ -0.04em),
@@ -491,8 +498,8 @@ object NoopType {
 
     /** Overline 11 / Bold, +1.4 tracking, ALL-CAPS at use site. */
     val overline = TextStyle(
-        fontFamily = sans, fontWeight = FontWeight.Bold, fontSize = 11.sp,
-        letterSpacing = 1.4.sp,
+        fontFamily = sans, fontWeight = FontWeight.SemiBold, fontSize = 11.sp,
+        letterSpacing = 0.2.sp,
     )
 
     /** Mono 13 — raw / log views. */
@@ -516,7 +523,7 @@ object NoopType {
     val tileValue = number(24f).copy(letterSpacing = (-0.48).sp)
     val tileValueLarge = number(26f).copy(letterSpacing = (-0.52).sp)
 
-    const val overlineTracking = 1.4f
+    const val overlineTracking = 0.2f
 }
 
 // MARK: - Material3 bridge
