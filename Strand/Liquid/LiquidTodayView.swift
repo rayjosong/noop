@@ -738,7 +738,7 @@ struct LiquidTodayView: View {
                             let w = workouts[idx]
                             NavigationLink(value: TabRoute.workouts) {
                                 HStack(spacing: 12) {
-                                    SportIcon(workoutType: w.sport, size: 18, color: StrandPalette.effortColor)
+                                    WorkoutTypeIcon(workoutType: w.sport, size: 18, color: StrandPalette.effortColor)
                                         .frame(width: 34, height: 34)
                                         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(StrandPalette.surfaceInset))
                                     VStack(alignment: .leading, spacing: 2) {
